@@ -1,0 +1,30 @@
+// mandelbrot.ppshader — Pixel-mode Mandelbrot set fractal
+// Renders the Mandelbrot set with a simple escape-time coloring
+
+@pixel(grid: 60x45)
+shader mandelbrot {
+    vec4 main(vec2 uv) {
+        // Map UV to complex plane: real [-2.5, 1], imag [-1, 1]
+        float cx = uv.x * 3.5 - 2.5;
+        float cy = uv.y * 2.0 - 1.0;
+
+        float zx = 0.0;
+        float zy = 0.0;
+        int iter = 0;
+
+        for (int i = 0; i < 50; i = i + 1) {
+            if (zx * zx + zy * zy < 4.0) {
+                float tx = zx * zx - zy * zy + cx;
+                zy = 2.0 * zx * zy + cy;
+                zx = tx;
+                iter = i;
+            }
+        }
+
+        float t = float(iter) / 50.0;
+        if (zx * zx + zy * zy < 4.0) {
+            return vec4(0.0, 0.0, 0.0, 1.0);
+        }
+        return hsv(t * 360.0, 0.8, 0.9);
+    }
+}

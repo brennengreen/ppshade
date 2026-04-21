@@ -1,0 +1,25 @@
+# PowerPoint output files
+*.pptx
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Testing / comparison artifacts
+.pytest_cache/
+comparison/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

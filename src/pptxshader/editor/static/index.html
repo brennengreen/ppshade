@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>pptxshader — Live Editor</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/theme/monokai.min.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #1e1e2e;
+    --surface: #181825;
+    --border: #313244;
+    --text: #cdd6f4;
+    --accent: #89b4fa;
+    --green: #a6e3a1;
+    --red: #f38ba8;
+    --yellow: #f9e2af;
+    --dim: #6c7086;
+  }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    height: 48px;
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  header h1 span { color: var(--dim); font-weight: 400; }
+  .header-controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .header-controls label {
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .header-controls input[type="range"] {
+    width: 100px;
+    accent-color: var(--accent);
+  }
+  .header-controls input[type="number"] {
+    width: 50px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 12px;
+  }
+
+  /* Buttons */
+  .btn {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--surface);
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-secondary {
+    background: var(--border);
+    color: var(--text);
+  }
+  .btn-secondary:hover { background: #45475a; }
+
+  /* Main layout */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* Editor pane */
+  .editor-pane {
+    width: 50%;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+  }
+  .editor-pane .CodeMirror {
+    flex: 1;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* Preview pane */
+  .preview-pane {
+    width: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #11111b;
+    position: relative;
+  }
+  #preview-canvas {
+    max-width: 95%;
+    max-height: 90%;
+    border-radius: 4px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    image-rendering: pixelated;
+  }
+
+  /* Status bar */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 16px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    height: 28px;
+    flex-shrink: 0;
+    font-size: 11px;
+  }
+  .status-bar .status-ok { color: var(--green); }
+  .status-bar .status-error { color: var(--red); }
+  .status-bar .status-compiling { color: var(--yellow); }
+  .status-bar .stats { color: var(--dim); }
+
+  /* Error overlay */
+  .error-overlay {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    right: 16px;
+    background: rgba(243, 139, 168, 0.15);
+    border: 1px solid var(--red);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-family: 'Cascadia Code', 'Fira Code', monospace;
+    font-size: 12px;
+    color: var(--red);
+    white-space: pre-wrap;
+    max-height: 120px;
+    overflow-y: auto;
+    display: none;
+  }
+
+  /* Example selector */
+  select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="display: flex; align-items: center; gap: 20px;">
+    <h1>pptxshader <span>live editor</span></h1>
+    <div style="display: flex; gap: 4px;">
+      <a href="/" style="padding:6px 16px;border:1px solid #313244;border-radius:6px 6px 0 0;font-size:12px;font-weight:600;cursor:pointer;color:#89b4fa;background:#1e1e2e;border-bottom-color:#1e1e2e;text-decoration:none;">Code Editor</a>
+      <a href="/graph" style="padding:6px 16px;border:1px solid #313244;border-radius:6px 6px 0 0;font-size:12px;font-weight:600;cursor:pointer;color:#6c7086;background:transparent;text-decoration:none;">Node Graph</a>
+    </div>
+  </div>
+  <div class="header-controls">
+    <label>time</label>
+    <input type="range" id="time-slider" min="0" max="10" step="0.01" value="0">
+    <input type="number" id="time-value" min="0" max="100" step="0.1" value="0">
+    <select id="examples">
+      <option value="">— examples —</option>
+      <optgroup label="Easy">
+        <option value="sunset">🌅 sunset</option>
+        <option value="checkerboard">⬛ checkerboard</option>
+        <option value="polkadots">🔴 polka dots</option>
+        <option value="stripes">🟦 stripes</option>
+        <option value="target">🎯 target</option>
+      </optgroup>
+      <optgroup label="Intermediate">
+        <option value="playground">✨ plasma</option>
+        <option value="circles">🌈 circles</option>
+        <option value="shapes_demo">🔲 shape grid</option>
+        <option value="gradient">🎨 gradient</option>
+      </optgroup>
+      <optgroup label="Advanced">
+        <option value="mandelbrot">🔬 mandelbrot</option>
+        <option value="raytracer">🔮 PBR raytracer</option>
+      </optgroup>
+      <optgroup label="FX Post-Processing">
+        <option value="game_cards">🎮 game cards</option>
+      </optgroup>
+    </select>
+    <button class="btn btn-secondary" id="btn-export">Export .pptx</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="editor-pane">
+    <textarea id="code"></textarea>
+  </div>
+  <div class="preview-pane">
+    <canvas id="preview-canvas" width="960" height="720"></canvas>
+    <div class="error-overlay" id="error-overlay"></div>
+  </div>
+</div>
+
+<div class="status-bar">
+  <span id="status">Ready</span>
+  <span class="stats" id="stats"></span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.18/mode/clike/clike.min.js"></script>
+<script>
+(function() {
+  // --- CodeMirror setup ---
+  const textarea = document.getElementById('code');
+  const editor = CodeMirror.fromTextArea(textarea, {
+    mode: 'text/x-csrc',
+    theme: 'monokai',
+    lineNumbers: true,
+    tabSize: 4,
+    indentWithTabs: false,
+    matchBrackets: true,
+    autoCloseBrackets: true,
+  });
+
+  const canvas = document.getElementById('preview-canvas');
+  const ctx = canvas.getContext('2d');
+  const statusEl = document.getElementById('status');
+  const statsEl = document.getElementById('stats');
+  const errorEl = document.getElementById('error-overlay');
+  const timeSlider = document.getElementById('time-slider');
+  const timeValue = document.getElementById('time-value');
+  const exampleSelect = document.getElementById('examples');
+  const exportBtn = document.getElementById('btn-export');
+
+  let compileTimeout = null;
+  let lastSource = '';
+  let lastTime = 0;
+
+  // --- Examples ---
+  const EXAMPLES = {
+    sunset: `// 🌅 Sunset — a simple sky gradient
+// Change the colors to make your own sky!
+
+@pixel(grid: 40x30)
+shader sunset {
+    vec4 main(vec2 uv) {
+        // Sky colors (try changing these!)
+        vec3 top = vec3(0.05, 0.05, 0.2);
+        vec3 mid = vec3(0.9, 0.4, 0.1);
+        vec3 bot = vec3(1.0, 0.8, 0.3);
+
+        // Sun
+        float sun_x = 0.5;
+        float sun_y = 0.45;
+        float sun_size = 0.08;
+
+        // Mix sky colors
+        float t = uv.y;
+        vec3 sky = vec3(0.0, 0.0, 0.0);
+        if (t < 0.5) {
+            float m = t * 2.0;
+            sky = vec3(bot.x + (mid.x - bot.x) * m,
+                       bot.y + (mid.y - bot.y) * m,
+                       bot.z + (mid.z - bot.z) * m);
+        } else {
+            float m = (t - 0.5) * 2.0;
+            sky = vec3(mid.x + (top.x - mid.x) * m,
+                       mid.y + (top.y - mid.y) * m,
+                       mid.z + (top.z - mid.z) * m);
+        }
+
+        // Draw sun
+        float dx = uv.x - sun_x;
+        float dy = uv.y - sun_y;
+        float d = sqrt(dx * dx + dy * dy);
+        if (d < sun_size) {
+            return vec4(1.0, 0.95, 0.8, 1.0);
+        }
+        // Sun glow
+        float glow = sun_size / (d + 0.01) * 0.05;
+        sky = vec3(sky.x + glow, sky.y + glow * 0.6, sky.z);
+
+        return vec4(clamp(sky.x, 0.0, 1.0),
+                    clamp(sky.y, 0.0, 1.0),
+                    clamp(sky.z, 0.0, 1.0), 1.0);
+    }
+}`,
+    checkerboard: `// ⬛ Checkerboard — change size and colors
+@pixel(grid: 40x40)
+shader checkerboard {
+    vec4 main(vec2 uv) {
+        float squares = 8.0;       // number of squares (try 4, 8, 16)
+        vec3 color1 = vec3(0.9, 0.9, 0.9);  // light squares
+        vec3 color2 = vec3(0.2, 0.2, 0.3);  // dark squares
+
+        float col = floor(uv.x * squares);
+        float row = floor(uv.y * squares);
+        float check = col + row;
+        float odd = check - 2.0 * floor(check / 2.0);
+
+        if (odd < 0.5) {
+            return vec4(color1.x, color1.y, color1.z, 1.0);
+        }
+        return vec4(color2.x, color2.y, color2.z, 1.0);
+    }
+}`,
+    polkadots: `// 🔴 Polka Dots — change dot size, spacing, and colors
+@pixel(grid: 50x40)
+shader polkadots {
+    vec4 main(vec2 uv) {
+        vec3 bg = vec3(0.15, 0.15, 0.2);    // background
+        vec3 dot_color = vec3(0.9, 0.2, 0.3); // dot color
+        float spacing = 6.0;     // dots per row (try 3 to 12)
+        float dot_size = 0.35;   // dot radius as fraction of cell (0.1 to 0.5)
+
+        // Which cell are we in?
+        float cx = fract(uv.x * spacing);
+        float cy = fract(uv.y * spacing);
+
+        // Distance from cell center
+        float dx = cx - 0.5;
+        float dy = cy - 0.5;
+        float d = sqrt(dx * dx + dy * dy);
+
+        if (d < dot_size) {
+            return vec4(dot_color.x, dot_color.y, dot_color.z, 1.0);
+        }
+        return vec4(bg.x, bg.y, bg.z, 1.0);
+    }
+}`,
+    stripes: `// 🟦 Stripes — change width, angle, and colors
+@pixel(grid: 50x40)
+shader stripes {
+    vec4 main(vec2 uv) {
+        vec3 color1 = vec3(0.2, 0.4, 0.8);  // stripe 1
+        vec3 color2 = vec3(0.9, 0.9, 0.95); // stripe 2
+        float count = 10.0;    // number of stripes (try 5 to 20)
+        float angle = 0.0;     // rotation in degrees (try 45, 90)
+
+        // Rotate UV
+        float rad = angle * 0.01745;
+        float ru = uv.x * cos(rad) - uv.y * sin(rad);
+
+        float stripe = floor(ru * count);
+        float odd = stripe - 2.0 * floor(stripe / 2.0);
+
+        if (odd < 0.5) {
+            return vec4(color1.x, color1.y, color1.z, 1.0);
+        }
+        return vec4(color2.x, color2.y, color2.z, 1.0);
+    }
+}`,
+    target: `// 🎯 Target — concentric rings from center
+@pixel(grid: 40x40)
+shader target {
+    vec4 main(vec2 uv) {
+        float rings = 6.0;        // number of rings
+        vec3 c1 = vec3(0.9, 0.15, 0.15);  // red
+        vec3 c2 = vec3(1.0, 1.0, 1.0);    // white
+
+        float dx = uv.x - 0.5;
+        float dy = (uv.y - 0.5) * 0.75;  // adjust for aspect ratio
+        float d = sqrt(dx * dx + dy * dy) * 2.0;
+
+        float ring = floor(d * rings);
+        float odd = ring - 2.0 * floor(ring / 2.0);
+
+        if (d > 1.0) {
+            return vec4(0.95, 0.95, 0.95, 1.0);
+        }
+        if (odd < 0.5) {
+            return vec4(c1.x, c1.y, c1.z, 1.0);
+        }
+        return vec4(c2.x, c2.y, c2.z, 1.0);
+    }
+}`,
+    playground: `// ✨ PLAYGROUND — tweak the values below and watch it update!
+// Try changing numbers, then hit save or wait 300ms.
+
+@pixel(grid: 50x40)
+shader playground {
+    uniform float time;
+
+    vec4 main(vec2 uv) {
+        // === TWEAK THESE! ===
+        float speed     = 2.0;    // animation speed (try 0.5 to 8.0)
+        float density   = 6.0;    // pattern density  (try 1.0 to 20.0)
+        float hue_shift = 0.0;    // color rotation   (try 0.0 to 360.0)
+        float saturation = 0.85;  // color richness   (0.0 = gray, 1.0 = vivid)
+        float brightness = 0.95;  // overall brightness
+
+        // plasma math — three overlapping sine waves
+        float cx = uv.x - 0.5;
+        float cy = uv.y - 0.5;
+        float dist = sqrt(cx * cx + cy * cy);
+
+        float wave1 = sin(uv.x * density + time * speed);
+        float wave2 = sin(uv.y * density + time * speed * 0.7);
+        float wave3 = sin(dist * density * 2.0 - time * speed * 1.3);
+        float v = (wave1 + wave2 + wave3) / 3.0;
+
+        float hue = v * 180.0 + hue_shift + time * 30.0;
+        return hsv(hue, saturation, brightness);
+    }
+}`,
+    gradient: `// Smooth RGB gradient
+@pixel(grid: 50x40)
+shader gradient {
+    uniform float time;
+
+    vec4 main(vec2 uv) {
+        float r = uv.x;
+        float g = uv.y;
+        float b = sin(time * 3.14) * 0.5 + 0.5;
+        return vec4(r, g, b, 1.0);
+    }
+}`,
+    circles: `// Animated rainbow circles
+@shape
+shader circles {
+    void main() {
+        for (int i = 0; i < 10; i = i + 1) {
+            float angle = float(i) * 36.0;
+            float cx = 0.5 + cos(angle * 0.01745) * 0.3;
+            float cy = 0.5 + sin(angle * 0.01745) * 0.3;
+            circle c = circle(
+                center: vec2(cx, cy),
+                radius: 0.04,
+                color: hsv(angle, 0.9, 0.9)
+            );
+            emit(c);
+            animate(c, "fade", delay: float(i) * 0.3, duration: 0.5);
+        }
+    }
+}`,
+    mandelbrot: `// Mandelbrot fractal
+@pixel(grid: 60x45)
+shader mandelbrot {
+    vec4 main(vec2 uv) {
+        float cx = uv.x * 3.5 - 2.5;
+        float cy = uv.y * 2.0 - 1.0;
+        float zx = 0.0;
+        float zy = 0.0;
+        int iter = 0;
+
+        for (int i = 0; i < 50; i = i + 1) {
+            if (zx * zx + zy * zy < 4.0) {
+                float tx = zx * zx - zy * zy + cx;
+                zy = 2.0 * zx * zy + cy;
+                zx = tx;
+                iter = i;
+            }
+        }
+
+        float t = float(iter) / 50.0;
+        if (zx * zx + zy * zy < 4.0) {
+            return vec4(0.0, 0.0, 0.0, 1.0);
+        }
+        return hsv(t * 360.0, 0.8, 0.9);
+    }
+}`,
+    shapes_demo: `// Shape mode demo — grid of shapes
+@shape
+shader shapes_demo {
+    void main() {
+        // === TWEAK THESE! ===
+        int cols        = 6;      // grid columns (try 3 to 12)
+        int rows        = 4;      // grid rows    (try 2 to 8)
+        float size      = 0.035;  // shape size   (try 0.01 to 0.08)
+        float hue_start = 0.0;    // starting hue (0 to 360)
+        float hue_range = 360.0;  // hue spread   (try 60 for monochrome)
+
+        int total = cols * rows;
+        for (int i = 0; i < total; i = i + 1) {
+            int col = i - (i / cols) * cols;
+            int row = i / cols;
+            float fx = (float(col) + 0.5) / float(cols);
+            float fy = (float(row) + 0.5) / float(rows);
+            float hue = hue_start + float(i) / float(total) * hue_range;
+
+            circle c = circle(
+                center: vec2(fx, fy),
+                radius: size,
+                color: hsv(hue, 0.8, 0.9)
+            );
+            emit(c);
+            animate(c, "fade", delay: float(i) * 0.15, duration: 0.4);
+        }
+    }
+}`,
+    game_cards: `// Game Cards \u2014 FX Post-Processing Demo
+// Tweak the values below and watch the effects update live!
+// Export creates a real PPTX with native PowerPoint effects.
+
+@fx(cards)
+shader game_gallery {
+    // === CARD LAYOUT ===
+    int   card_count     = 5;
+    float card_width     = 2.4;    // inches
+    float card_height    = 3.2;    // inches
+    float card_y         = 2.6;    // y position (inches from top)
+    float corner_radius  = 14.0;
+
+    // === BACKGROUND ===
+    vec3 background = vec3(10, 10, 12);   // RGB 0-255 (near-black)
+
+    // === TITLE ===
+    str   title          = "GAME GALLERY";
+    str   subtitle       = "powered by pptxshader fx";
+    float title_size     = 48.0;
+    vec3  title_color    = vec3(255, 255, 255);
+    float title_y        = 0.4;    // inches from top
+    float subtitle_size  = 16.0;
+    vec3  subtitle_color = vec3(16, 124, 16);  // Xbox green
+
+    // === REFLECTION ===
+    bool  reflection       = true;
+    float refl_opacity     = 0.30;
+    float refl_height      = 0.45;
+    float refl_blur        = 2.0;
+    float refl_radial_blur = 0.8;
+    float refl_distance    = 3.0;
+    float refl_fade_curve  = 1.8;
+    vec3  refl_tint        = vec3(16, 124, 16);
+    float refl_tint_amount = 0.08;
+
+    // === GLOW ===
+    bool  glow           = true;
+    vec3  glow_color     = vec3(16, 124, 16);  // Xbox green
+    float glow_radius    = 18.0;
+    float glow_opacity   = 0.35;
+    float glow_spread    = 4.0;
+
+    // === SHADOW ===
+    bool  shadow           = true;
+    float shadow_blur      = 24.0;
+    float shadow_dist      = 10.0;
+    float shadow_opacity   = 0.7;
+    vec3  shadow_color     = vec3(0, 0, 0);
+    float shadow_angle     = 90.0;   // straight down
+
+    // === GRADIENT FLOOR ===
+    bool  gradient_floor   = true;
+    float floor_height     = 0.45;
+    vec3  floor_color      = vec3(5, 20, 5);    // dark green tint
+    float floor_opacity    = 0.85;
+    float floor_fade_curve = 1.4;
+}`,
+    raytracer: `// 🔮 PBR Raytracer — Physically Based Rendering in PowerPoint!
+// Renders spheres with metallic/roughness materials + ground plane
+//
+// === TWEAK THESE for the demo! ===
+// - Change sphere colors, metallic/roughness values
+// - Move the light position
+// - Adjust camera angle
+// - Change the sky color
+
+@pixel(grid: 40x30)
+shader raytracer {
+    uniform float time;
+
+    // ─── Scene config (TWEAK THESE!) ─────────────────────
+    // Camera
+    float camHeight() { return 1.8; }
+    float camDist()   { return 4.5; }
+    float camAngle()  { return time * 0.3; }
+
+    // Light
+    vec3 lightPos() { return vec3(3.0, 5.0, 2.0); }
+    float lightPower() { return 40.0; }
+
+    // Sky
+    vec3 skyTop()    { return vec3(0.3, 0.5, 0.9); }
+    vec3 skyBottom() { return vec3(0.9, 0.9, 0.95); }
+
+    // Sphere 1 — shiny red metal
+    vec3  s1Center()    { return vec3(-1.5, 0.6, 0.0); }
+    float s1Radius()    { return 0.6; }
+    vec3  s1Albedo()    { return vec3(0.9, 0.1, 0.1); }
+    float s1Metallic()  { return 0.95; }
+    float s1Roughness() { return 0.1; }
+
+    // Sphere 2 — gold
+    vec3  s2Center()    { return vec3(0.0, 0.8, 0.0); }
+    float s2Radius()    { return 0.8; }
+    vec3  s2Albedo()    { return vec3(1.0, 0.76, 0.33); }
+    float s2Metallic()  { return 1.0; }
+    float s2Roughness() { return 0.25; }
+
+    // Sphere 3 — matte blue plastic
+    vec3  s3Center()    { return vec3(1.5, 0.5, 0.5); }
+    float s3Radius()    { return 0.5; }
+    vec3  s3Albedo()    { return vec3(0.1, 0.3, 0.9); }
+    float s3Metallic()  { return 0.0; }
+    float s3Roughness() { return 0.7; }
+
+    // Ground
+    vec3 groundAlbedo1() { return vec3(0.8, 0.8, 0.8); }
+    vec3 groundAlbedo2() { return vec3(0.4, 0.4, 0.45); }
+    float groundRoughness() { return 0.5; }
+
+    // ─── Ray-sphere intersection ─────────────────────────
+    float hitSphere(vec3 ro, vec3 rd, vec3 center, float radius) {
+        vec3 oc = vec3(ro.x - center.x, ro.y - center.y, ro.z - center.z);
+        float b = dot(oc, rd);
+        float c = dot(oc, oc) - radius * radius;
+        float disc = b * b - c;
+        if (disc < 0.0) {
+            return -1.0;
+        }
+        float t = -b - sqrt(disc);
+        if (t < 0.001) {
+            t = -b + sqrt(disc);
+        }
+        if (t < 0.001) {
+            return -1.0;
+        }
+        return t;
+    }
+
+    // ─── Ground plane intersection (y=0) ─────────────────
+    float hitGround(vec3 ro, vec3 rd) {
+        if (abs(rd.y) < 0.0001) {
+            return -1.0;
+        }
+        float t = -ro.y / rd.y;
+        if (t < 0.001) {
+            return -1.0;
+        }
+        return t;
+    }
+
+    // ─── PBR: GGX Normal Distribution Function ──────────
+    float distGGX(float NdotH, float rough) {
+        float a = rough * rough;
+        float a2 = a * a;
+        float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+        return a2 / (3.14159 * d * d + 0.0001);
+    }
+
+    // ─── PBR: Schlick Fresnel ───────────────────────────
+    vec3 fresnelSchlick(float cosT, vec3 f0) {
+        float p = pow(1.0 - cosT, 5.0);
+        return vec3(f0.x + (1.0 - f0.x) * p,
+                    f0.y + (1.0 - f0.y) * p,
+                    f0.z + (1.0 - f0.z) * p);
+    }
+
+    // ─── PBR: Smith geometry function ───────────────────
+    float geomSmith(float NdotV, float NdotL, float rough) {
+        float r = rough + 1.0;
+        float k = r * r / 8.0;
+        float gv = NdotV / (NdotV * (1.0 - k) + k + 0.0001);
+        float gl = NdotL / (NdotL * (1.0 - k) + k + 0.0001);
+        return gv * gl;
+    }
+
+    // ─── PBR: Full Cook-Torrance BRDF + Lambert ─────────
+    vec3 shade(vec3 P, vec3 N, vec3 V, vec3 albedo, float metallic, float rough) {
+        vec3 lp = lightPos();
+        vec3 L = vec3(lp.x - P.x, lp.y - P.y, lp.z - P.z);
+        float dist = length(L);
+        L = normalize(L);
+        vec3 H = normalize(vec3(V.x + L.x, V.y + L.y, V.z + L.z));
+
+        float NdotL = max(dot(N, L), 0.0);
+        float NdotV = max(dot(N, V), 0.001);
+        float NdotH = max(dot(N, H), 0.0);
+        float HdotV = max(dot(H, V), 0.0);
+
+        // F0: dielectric=0.04, metal=albedo
+        vec3 f0 = vec3(0.04 + metallic * (albedo.x - 0.04),
+                       0.04 + metallic * (albedo.y - 0.04),
+                       0.04 + metallic * (albedo.z - 0.04));
+
+        // Cook-Torrance specular
+        float D = distGGX(NdotH, rough);
+        vec3  F = fresnelSchlick(HdotV, f0);
+        float G = geomSmith(NdotV, NdotL, rough);
+
+        vec3 spec = vec3(D * F.x * G, D * F.y * G, D * F.z * G);
+        float denom = 4.0 * NdotV * NdotL + 0.0001;
+        spec = vec3(spec.x / denom, spec.y / denom, spec.z / denom);
+
+        // Diffuse (Lambert, reduced by metallic)
+        float kd = (1.0 - metallic);
+        vec3 diff = vec3(kd * albedo.x / 3.14159,
+                        kd * albedo.y / 3.14159,
+                        kd * albedo.z / 3.14159);
+
+        // Light attenuation
+        float atten = lightPower() / (dist * dist);
+        float li = NdotL * atten;
+
+        // Ambient
+        float amb = 0.08;
+        return vec3(diff.x * li + spec.x * li + albedo.x * amb,
+                    diff.y * li + spec.y * li + albedo.y * amb,
+                    diff.z * li + spec.z * li + albedo.z * amb);
+    }
+
+    // ─── Sky color ──────────────────────────────────────
+    vec3 sky(vec3 rd) {
+        float t = rd.y * 0.5 + 0.5;
+        vec3 top = skyTop();
+        vec3 bot = skyBottom();
+        return vec3(bot.x + (top.x - bot.x) * t,
+                    bot.y + (top.y - bot.y) * t,
+                    bot.z + (top.z - bot.z) * t);
+    }
+
+    // ─── Checkerboard ground albedo ─────────────────────
+    vec3 groundColor(vec3 P) {
+        float fx = floor(P.x * 2.0);
+        float fz = floor(P.z * 2.0);
+        float check = fx + fz;
+        float frac = check - 2.0 * floor(check / 2.0);
+        vec3 c1 = groundAlbedo1();
+        vec3 c2 = groundAlbedo2();
+        if (frac < 0.5) {
+            return c1;
+        }
+        return c2;
+    }
+
+    // ─── Main: cast ray per pixel ───────────────────────
+    vec4 main(vec2 uv) {
+        // Camera
+        float angle = camAngle();
+        vec3 camPos = vec3(sin(angle) * camDist(), camHeight(), cos(angle) * camDist());
+        vec3 target = vec3(0.0, 0.5, 0.0);
+        vec3 fwd = normalize(vec3(target.x - camPos.x, target.y - camPos.y, target.z - camPos.z));
+        vec3 worldUp = vec3(0.0, 1.0, 0.0);
+        vec3 right = normalize(cross(fwd, worldUp));
+        vec3 up = cross(right, fwd);
+
+        // Ray direction from UV
+        float aspect = 4.0 / 3.0;
+        float px = (uv.x - 0.5) * aspect;
+        float py = 0.5 - uv.y;
+        vec3 rd = normalize(vec3(
+            fwd.x + px * right.x + py * up.x,
+            fwd.y + px * right.y + py * up.y,
+            fwd.z + px * right.z + py * up.z
+        ));
+
+        // Trace scene — find closest hit
+        float closest = 999.0;
+        int hitID = -1;
+
+        float t1 = hitSphere(camPos, rd, s1Center(), s1Radius());
+        if (t1 > 0.0) { if (t1 < closest) { closest = t1; hitID = 1; } }
+
+        float t2 = hitSphere(camPos, rd, s2Center(), s2Radius());
+        if (t2 > 0.0) { if (t2 < closest) { closest = t2; hitID = 2; } }
+
+        float t3 = hitSphere(camPos, rd, s3Center(), s3Radius());
+        if (t3 > 0.0) { if (t3 < closest) { closest = t3; hitID = 3; } }
+
+        float tg = hitGround(camPos, rd);
+        if (tg > 0.0) { if (tg < closest) { closest = tg; hitID = 0; } }
+
+        // Miss — sky
+        if (hitID < 0) {
+            vec3 s = sky(rd);
+            return vec4(s.x, s.y, s.z, 1.0);
+        }
+
+        // Hit point + view direction
+        vec3 P = vec3(camPos.x + rd.x * closest,
+                      camPos.y + rd.y * closest,
+                      camPos.z + rd.z * closest);
+        vec3 V = vec3(-rd.x, -rd.y, -rd.z);
+        vec3 N = vec3(0.0, 1.0, 0.0);
+        vec3 alb = vec3(0.5, 0.5, 0.5);
+        float met = 0.0;
+        float rou = 0.5;
+
+        if (hitID == 0) {
+            N = vec3(0.0, 1.0, 0.0);
+            alb = groundColor(P);
+            met = 0.0;
+            rou = groundRoughness();
+        }
+        if (hitID == 1) {
+            vec3 c = s1Center();
+            N = normalize(vec3(P.x - c.x, P.y - c.y, P.z - c.z));
+            alb = s1Albedo();
+            met = s1Metallic();
+            rou = s1Roughness();
+        }
+        if (hitID == 2) {
+            vec3 c = s2Center();
+            N = normalize(vec3(P.x - c.x, P.y - c.y, P.z - c.z));
+            alb = s2Albedo();
+            met = s2Metallic();
+            rou = s2Roughness();
+        }
+        if (hitID == 3) {
+            vec3 c = s3Center();
+            N = normalize(vec3(P.x - c.x, P.y - c.y, P.z - c.z));
+            alb = s3Albedo();
+            met = s3Metallic();
+            rou = s3Roughness();
+        }
+
+        // PBR shading
+        vec3 col = shade(P, N, V, alb, met, rou);
+
+        // Tone map (Reinhard) + gamma
+        col = vec3(col.x / (col.x + 1.0), col.y / (col.y + 1.0), col.z / (col.z + 1.0));
+        col = vec3(pow(col.x, 0.4545), pow(col.y, 0.4545), pow(col.z, 0.4545));
+
+        return vec4(clamp(col.x, 0.0, 1.0), clamp(col.y, 0.0, 1.0), clamp(col.z, 0.0, 1.0), 1.0);
+    }
+}`
+  };
+
+  // --- Load default ---
+  editor.setValue(EXAMPLES.sunset);
+
+  // --- FX card image cache ---
+  let cardImages = [];    // loaded Image objects
+  let cardImageNames = [];
+  let cardImagesLoaded = false;
+
+  async function loadCardImages() {
+    if (cardImagesLoaded) return;
+    try {
+      const resp = await fetch('/api/card-images');
+      const data = await resp.json();
+      cardImageNames = data.images || [];
+      const promises = cardImageNames.map(name => new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = '/api/cards/' + name;
+      }));
+      cardImages = (await Promise.all(promises)).filter(Boolean);
+      cardImagesLoaded = true;
+    } catch (e) {
+      console.error('Failed to load card images:', e);
+    }
+  }
+
+  function isFXMode(source) {
+    return /^\s*\/\/.*\n?/.test(source) 
+      ? source.replace(/\/\/[^\n]*/g, '').trim().startsWith('@fx(cards)')
+      : source.trim().startsWith('@fx(cards)');
+  }
+
+  function parseFXConfig(source) {
+    // Parse pptxshader FX DSL into config object
+    const lines = source.split('\n');
+    const vars = {};
+    for (const line of lines) {
+      const stripped = line.replace(/\/\/.*$/, '').trim();
+      if (!stripped || stripped.startsWith('@') || stripped.startsWith('shader')
+          || stripped === '{' || stripped === '}') continue;
+      // Match: type? name = value;
+      const m = stripped.match(/^(?:int|float|bool|vec3|str)\s+(\w+)\s*=\s*(.+?)\s*;?\s*$/);
+      if (m) {
+        const [, key, raw] = m;
+        vars[key] = parseFXValue(raw);
+      }
+    }
+    // Map flat vars to nested config
+    const v = (k, def) => vars[k] !== undefined ? vars[k] : def;
+    return {
+      cards: {
+        count: v('card_count', 5),
+        width_in: v('card_width', 2.4),
+        height_in: v('card_height', 3.2),
+        y_in: v('card_y', 2.8),
+        corner_radius: v('corner_radius', 12),
+      },
+      background: v('background', [15, 15, 25]),
+      title: {
+        text: v('title', 'GAME GALLERY'),
+        subtitle: v('subtitle', ''),
+        size: v('title_size', 48),
+        y_in: v('title_y', 0.5),
+        color: v('title_color', [220, 220, 240]),
+        subtitle_size: v('subtitle_size', 18),
+        subtitle_color: v('subtitle_color', [120, 130, 180]),
+      },
+      effects: {
+        reflection: {
+          enabled: v('reflection', true),
+          opacity: v('refl_opacity', 0.35),
+          height: v('refl_height', 0.5),
+          blur: v('refl_blur', 3),
+          radial_blur: v('refl_radial_blur', 0.6),
+          distance: v('refl_distance', 4),
+          fade_curve: v('refl_fade_curve', 1.5),
+          tint: v('refl_tint', [0, 0, 0]),
+          tint_amount: v('refl_tint_amount', 0.0),
+        },
+        glow: {
+          enabled: v('glow', true),
+          color: v('glow_color', [80, 120, 255]),
+          radius: v('glow_radius', 15),
+          opacity: v('glow_opacity', 0.3),
+          spread: v('glow_spread', 3),
+        },
+        shadow: {
+          enabled: v('shadow', true),
+          blur: v('shadow_blur', 20),
+          distance: v('shadow_dist', 8),
+          opacity: v('shadow_opacity', 0.6),
+          color: v('shadow_color', [0, 0, 0]),
+          angle: v('shadow_angle', 135),
+        },
+        gradient_floor: {
+          enabled: v('gradient_floor', true),
+          height: v('floor_height', 0.4),
+          color: v('floor_color', [10, 10, 30]),
+          opacity: v('floor_opacity', 0.9),
+          fade_curve: v('floor_fade_curve', 1.2),
+        },
+      },
+    };
+  }
+
+  function parseFXValue(raw) {
+    raw = raw.trim();
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    // vec3(r, g, b)
+    const vec = raw.match(/^vec3\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/);
+    if (vec) return [parseFloat(vec[1]), parseFloat(vec[2]), parseFloat(vec[3])];
+    // Quoted string
+    const str = raw.match(/^"(.*)"$/);
+    if (str) return str[1];
+    // Number
+    if (!isNaN(raw)) return parseFloat(raw);
+    return raw;
+  }
+
+  // --- Compile and render ---
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = cls || '';
+  }
+
+  async function compileAndRender() {
+    const source = editor.getValue();
+    const time = parseFloat(timeValue.value) || 0;
+
+    if (source === lastSource && time === lastTime) return;
+    lastSource = source;
+    lastTime = time;
+
+    if (!source.trim()) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      setStatus('Empty', 'status-ok');
+      statsEl.textContent = '';
+      errorEl.style.display = 'none';
+      return;
+    }
+
+    // FX card mode — parse JSON config client-side
+    if (isFXMode(source)) {
+      try {
+        const cfg = parseFXConfig(source);
+        setStatus('\u21BB Loading...', 'status-compiling');
+        await loadCardImages();
+        renderFXCards(cfg);
+        errorEl.style.display = 'none';
+        setStatus('\u2713 FX Mode', 'status-ok');
+        const numEffects = ['reflection', 'glow', 'shadow', 'gradient_floor']
+          .filter(k => cfg.effects && cfg.effects[k] && cfg.effects[k].enabled).length;
+        statsEl.textContent = `${cardImages.length} cards \u00b7 ${numEffects} effects`;
+      } catch (e) {
+        setStatus('\u2717 JSON Error', 'status-error');
+        errorEl.textContent = e.message;
+        errorEl.style.display = 'block';
+      }
+      return;
+    }
+
+    setStatus('⟳ Compiling...', 'status-compiling');
+    const t0 = performance.now();
+
+    try {
+      const resp = await fetch('/api/compile', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ source, time }),
+      });
+      const data = await resp.json();
+      const elapsed = (performance.now() - t0).toFixed(0);
+
+      if (!data.ok) {
+        setStatus('✗ Error', 'status-error');
+        errorEl.textContent = data.error;
+        errorEl.style.display = 'block';
+        return;
+      }
+
+      errorEl.style.display = 'none';
+      renderToCanvas(data);
+      const opCount = data.pixels.length + data.shapes.length;
+      setStatus('✓ OK', 'status-ok');
+      statsEl.textContent = `${opCount} ops · ${elapsed}ms · ${data.pixels.length} px · ${data.shapes.length} shapes`;
+    } catch (err) {
+      setStatus('✗ Connection error', 'status-error');
+      errorEl.textContent = err.message;
+      errorEl.style.display = 'block';
+    }
+  }
+
+  function renderFXCards(cfg) {
+    const cw = 960;
+    const ch = 540;  // 16:9
+    canvas.width = cw;
+    canvas.height = ch;
+
+    // Background
+    const bg = cfg.background || [15, 15, 25];
+    ctx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+    ctx.fillRect(0, 0, cw, ch);
+
+    const effects = cfg.effects || {};
+    const cards = cfg.cards || {};
+    const numCards = Math.min(cards.count || 5, cardImages.length);
+    const cornerRadius = cards.corner_radius || 0;
+
+    // Card dimensions in canvas pixels (map from inches to canvas)
+    const slideW = 16, slideH = 9;
+    const cardW = (cards.width_in || 2.4) / slideW * cw;
+    const cardH = (cards.height_in || 3.2) / slideH * ch;
+    const cardY = (cards.y_in || 2.8) / slideH * ch;
+
+    // Evenly space cards
+    const totalW = numCards * cardW;
+    const gap = (cw - totalW) / (numCards + 1);
+
+    // Gradient floor (behind everything) — with fade curve
+    const floor = effects.gradient_floor || {};
+    if (floor.enabled) {
+      const floorH = (floor.height || 0.35) * ch;
+      const floorTop = ch - floorH;
+      const fc = floor.color || [10, 10, 30];
+      const floorCurve = floor.fade_curve || 1.2;
+      const grad = ctx.createLinearGradient(0, floorTop, 0, ch);
+      // Multi-stop gradient to approximate power curve
+      const stops = 8;
+      for (let s = 0; s <= stops; s++) {
+        const t = s / stops;
+        const alpha = Math.pow(t, floorCurve) * (floor.opacity || 0.9);
+        grad.addColorStop(t, `rgba(${fc[0]},${fc[1]},${fc[2]},${alpha})`);
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, floorTop, cw, floorH);
+    }
+
+    // Draw each card with effects
+    for (let i = 0; i < numCards; i++) {
+      const img = cardImages[i];
+      if (!img) continue;
+      const x = gap + i * (cardW + gap);
+
+      // 1) Shadow — use angle to compute offset direction
+      const shadow = effects.shadow || {};
+      if (shadow.enabled) {
+        const sc = shadow.color || [0, 0, 0];
+        const angleDeg = shadow.angle || 135;
+        const angleRad = angleDeg * Math.PI / 180;
+        const dist = shadow.distance || 8;
+        ctx.save();
+        ctx.shadowColor = `rgba(${sc[0]},${sc[1]},${sc[2]},${shadow.opacity || 0.6})`;
+        ctx.shadowBlur = shadow.blur || 20;
+        ctx.shadowOffsetX = Math.cos(angleRad) * dist;
+        ctx.shadowOffsetY = Math.sin(angleRad) * dist;
+        ctx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+        if (cornerRadius > 0) {
+          drawRoundedRect(ctx, x, cardY, cardW, cardH, cornerRadius);
+          ctx.fill();
+        } else {
+          ctx.fillRect(x, cardY, cardW, cardH);
+        }
+        ctx.restore();
+      }
+
+      // 2) Glow — colored halo, configurable spread passes
+      const glow = effects.glow || {};
+      if (glow.enabled) {
+        const gc = glow.color || [80, 120, 255];
+        const passes = Math.max(1, Math.min(5, Math.round(glow.spread || 3)));
+        for (let pass = 0; pass < passes; pass++) {
+          ctx.save();
+          ctx.shadowColor = `rgba(${gc[0]},${gc[1]},${gc[2]},${(glow.opacity || 0.3)})`;
+          ctx.shadowBlur = (glow.radius || 15) + pass * 4;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+          ctx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+          if (cornerRadius > 0) {
+            drawRoundedRect(ctx, x, cardY, cardW, cardH, cornerRadius);
+            ctx.fill();
+          } else {
+            ctx.fillRect(x, cardY, cardW, cardH);
+          }
+          ctx.restore();
+        }
+      }
+
+      // 3) Draw card image (covers shadow/glow source rects)
+      ctx.save();
+      if (cornerRadius > 0) {
+        drawRoundedRect(ctx, x, cardY, cardW, cardH, cornerRadius);
+        ctx.clip();
+      }
+      ctx.drawImage(img, x, cardY, cardW, cardH);
+      ctx.restore();
+
+      // 4) Reflection — flipped image with radial blur + fade curve + tint
+      const refl = effects.reflection || {};
+      if (refl.enabled) {
+        const reflOpacity = refl.opacity || 0.35;
+        const reflHeight = (refl.height || 0.5) * cardH;
+        const reflDist = refl.distance || 4;
+        const reflY = cardY + cardH + reflDist;
+        const reflBlur = refl.blur || 0;
+        const radialBlur = refl.radial_blur || 0;
+        const fadeCurve = refl.fade_curve || 1.5;
+        const tint = refl.tint || [0, 0, 0];
+        const tintAmt = refl.tint_amount || 0;
+
+        // Render reflection to offscreen canvas for blur effects
+        const offW = Math.ceil(cardW) + 4;
+        const offH = Math.ceil(reflHeight) + 4;
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = offW;
+        offCanvas.height = offH;
+        const offCtx = offCanvas.getContext('2d');
+
+        // Draw flipped image into offscreen canvas
+        offCtx.save();
+        offCtx.translate(0, offH);
+        offCtx.scale(1, -1);
+        // Map: we want the bottom of the card image at offCanvas top
+        // Card image spans from cardY to cardY+cardH in main canvas
+        // We want to draw the card portion that maps to the reflection
+        offCtx.drawImage(img,
+          0, 0, img.naturalWidth, img.naturalHeight,
+          2, offH - cardH, offW - 4, cardH);
+        offCtx.restore();
+
+        // Apply gaussian blur
+        if (reflBlur > 0) {
+          offCtx.filter = `blur(${reflBlur}px)`;
+          offCtx.drawImage(offCanvas, 0, 0);
+          offCtx.filter = 'none';
+        }
+
+        // Apply radial blur by drawing progressively shifted + faded copies
+        if (radialBlur > 0) {
+          const steps = Math.ceil(radialBlur * 8);
+          const stepAlpha = 1.0 / (steps + 1);
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = offW;
+          tempCanvas.height = offH;
+          const tempCtx = tempCanvas.getContext('2d');
+          tempCtx.drawImage(offCanvas, 0, 0);
+
+          offCtx.clearRect(0, 0, offW, offH);
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const scaleY = 1.0 + t * radialBlur * 0.15;
+            const scaleX = 1.0 + t * radialBlur * 0.03;
+            offCtx.save();
+            offCtx.globalAlpha = stepAlpha;
+            offCtx.translate(offW / 2, 0);
+            offCtx.scale(scaleX, scaleY);
+            offCtx.translate(-offW / 2, 0);
+            offCtx.drawImage(tempCanvas, 0, 0);
+            offCtx.restore();
+          }
+        }
+
+        // Apply tint
+        if (tintAmt > 0) {
+          offCtx.save();
+          offCtx.globalAlpha = tintAmt;
+          offCtx.globalCompositeOperation = 'source-atop';
+          offCtx.fillStyle = `rgb(${tint[0]},${tint[1]},${tint[2]})`;
+          offCtx.fillRect(0, 0, offW, offH);
+          offCtx.restore();
+        }
+
+        // Apply fade-out with configurable curve (power function)
+        // Build a per-row alpha mask
+        const fadeCanvas = document.createElement('canvas');
+        fadeCanvas.width = offW;
+        fadeCanvas.height = offH;
+        const fadeCtx = fadeCanvas.getContext('2d');
+        fadeCtx.drawImage(offCanvas, 0, 0);
+        const fadeData = fadeCtx.getImageData(0, 0, offW, offH);
+        const fd = fadeData.data;
+        for (let row = 0; row < offH; row++) {
+          const t = row / offH;  // 0 at top, 1 at bottom
+          const alpha = Math.pow(1.0 - t, fadeCurve);
+          for (let col = 0; col < offW; col++) {
+            const idx = (row * offW + col) * 4;
+            fd[idx + 3] = Math.round(fd[idx + 3] * alpha);
+          }
+        }
+        fadeCtx.putImageData(fadeData, 0, 0);
+
+        // Draw the final reflection onto main canvas
+        ctx.save();
+        ctx.globalAlpha = reflOpacity;
+        ctx.drawImage(fadeCanvas, x - 2, reflY);
+        ctx.restore();
+      }
+    }
+
+    // Title
+    const title = cfg.title || {};
+    if (title.text) {
+      const tc = title.color || [220, 220, 240];
+      const titleY = (title.y_in || 0.5) / slideH * ch;
+      ctx.font = `bold ${title.size || 48}px 'Segoe UI', system-ui, sans-serif`;
+      ctx.fillStyle = `rgb(${tc[0]},${tc[1]},${tc[2]})`;
+      ctx.textAlign = 'center';
+      ctx.fillText(title.text, cw / 2, titleY + (title.size || 48));
+
+      if (title.subtitle) {
+        const sc = title.subtitle_color || [120, 130, 180];
+        ctx.font = `${title.subtitle_size || 18}px 'Segoe UI', system-ui, sans-serif`;
+        ctx.fillStyle = `rgb(${sc[0]},${sc[1]},${sc[2]})`;
+        ctx.fillText(title.subtitle, cw / 2, titleY + (title.size || 48) + (title.subtitle_size || 18) + 8);
+      }
+      ctx.textAlign = 'start';
+    }
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function renderToCanvas(data) {
+    const cw = data.config.width || 960;
+    const ch = data.config.height || 720;
+    canvas.width = cw;
+    canvas.height = ch;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Render pixels
+    if (data.pixels.length > 0) {
+      let maxGx = 0, maxGy = 0;
+      for (const p of data.pixels) {
+        if (p.gx > maxGx) maxGx = p.gx;
+        if (p.gy > maxGy) maxGy = p.gy;
+      }
+      const cellW = cw / (maxGx + 1);
+      const cellH = ch / (maxGy + 1);
+
+      // Use ImageData for performance
+      const imgData = ctx.createImageData(cw, ch);
+      const buf = imgData.data;
+
+      // Fill white background
+      for (let i = 0; i < buf.length; i += 4) {
+        buf[i] = 255; buf[i+1] = 255; buf[i+2] = 255; buf[i+3] = 255;
+      }
+
+      for (const p of data.pixels) {
+        const x0 = Math.floor(p.gx * cellW);
+        const y0 = Math.floor(p.gy * cellH);
+        const x1 = Math.floor((p.gx + 1) * cellW);
+        const y1 = Math.floor((p.gy + 1) * cellH);
+        const r = Math.round(p.r * 255);
+        const g = Math.round(p.g * 255);
+        const b = Math.round(p.b * 255);
+        const a = Math.round(p.a * 255);
+
+        for (let y = y0; y < y1 && y < ch; y++) {
+          for (let x = x0; x < x1 && x < cw; x++) {
+            const idx = (y * cw + x) * 4;
+            buf[idx] = r;
+            buf[idx+1] = g;
+            buf[idx+2] = b;
+            buf[idx+3] = a;
+          }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    // Render shapes
+    for (const s of data.shapes) {
+      const props = s.props;
+      if (s.type === 'circle') {
+        const center = props.center || [0.5, 0.5];
+        const radius = props.radius || 0.05;
+        const color = props.color || [1, 0, 0, 1];
+        const cx = center[0] * cw;
+        const cy = center[1] * ch;
+        const r = radius * Math.min(cw, ch);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${Math.round(color[0]*255)},${Math.round(color[1]*255)},${Math.round(color[2]*255)},${color[3] || 1})`;
+        ctx.fill();
+      }
+      else if (s.type === 'rect') {
+        const pos = props.pos || [0, 0];
+        const size = props.size || [0.1, 0.1];
+        const color = props.color || [1, 0, 0, 1];
+        ctx.fillStyle = `rgba(${Math.round(color[0]*255)},${Math.round(color[1]*255)},${Math.round(color[2]*255)},${color[3] || 1})`;
+        ctx.fillRect(pos[0]*cw, pos[1]*ch, size[0]*cw, size[1]*ch);
+      }
+      else if (s.type === 'text') {
+        const pos = props.pos || [0.5, 0.5];
+        const content = props.content || '';
+        const color = props.color || [0, 0, 0, 1];
+        const size = props.size || 18;
+        ctx.font = `${size}px sans-serif`;
+        ctx.fillStyle = `rgba(${Math.round(color[0]*255)},${Math.round(color[1]*255)},${Math.round(color[2]*255)},${color[3] || 1})`;
+        ctx.fillText(content, pos[0]*cw, pos[1]*ch);
+      }
+      else if (s.type === 'line') {
+        const start = props.start || [0, 0];
+        const end = props.end || [1, 1];
+        const color = props.color || [0, 0, 0, 1];
+        const width = props.width || 1;
+        ctx.beginPath();
+        ctx.moveTo(start[0]*cw, start[1]*ch);
+        ctx.lineTo(end[0]*cw, end[1]*ch);
+        ctx.strokeStyle = `rgba(${Math.round(color[0]*255)},${Math.round(color[1]*255)},${Math.round(color[2]*255)},${color[3] || 1})`;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+    }
+
+    // Render animation indicators
+    if (data.animations.length > 0) {
+      ctx.font = '11px sans-serif';
+      ctx.fillStyle = 'rgba(137, 180, 250, 0.7)';
+      ctx.fillText(`⚡ ${data.animations.length} animation(s)`, 8, ch - 8);
+    }
+  }
+
+  // --- Debounced compile on edit ---
+  editor.on('change', () => {
+    clearTimeout(compileTimeout);
+    compileTimeout = setTimeout(compileAndRender, 300);
+  });
+
+  // --- Time slider ---
+  timeSlider.addEventListener('input', () => {
+    timeValue.value = timeSlider.value;
+    lastSource = '';  // force recompile
+    clearTimeout(compileTimeout);
+    compileTimeout = setTimeout(compileAndRender, 50);
+  });
+  timeValue.addEventListener('change', () => {
+    timeSlider.value = timeValue.value;
+    lastSource = '';
+    compileAndRender();
+  });
+
+  // --- Example selector ---
+  exampleSelect.addEventListener('change', () => {
+    const name = exampleSelect.value;
+    if (name && EXAMPLES[name]) {
+      editor.setValue(EXAMPLES[name]);
+      exampleSelect.value = '';
+    }
+  });
+
+  // --- Export button ---
+  exportBtn.addEventListener('click', async () => {
+    const source = editor.getValue();
+    exportBtn.textContent = 'Exporting...';
+    exportBtn.disabled = true;
+    try {
+      let resp;
+      if (isFXMode(source)) {
+        // FX mode — send config to FX export endpoint
+        const cfg = parseFXConfig(source);
+        resp = await fetch('/api/export-fx', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ config: cfg }),
+        });
+      } else {
+        resp = await fetch('/api/export', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            source,
+            time: parseFloat(timeValue.value) || 0,
+          }),
+        });
+      }
+      if (!resp.ok) {
+        const err = await resp.json();
+        alert('Export failed: ' + (err.error || 'Unknown error'));
+        return;
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = isFXMode(source) ? 'game_cards_fx.pptx' : 'shader.pptx';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      alert('Export failed: ' + e.message);
+    } finally {
+      exportBtn.textContent = 'Export .pptx';
+      exportBtn.disabled = false;
+    }
+  });
+
+  // --- Initial compile ---
+  setTimeout(compileAndRender, 100);
+})();
+</script>
+</body>
+</html>

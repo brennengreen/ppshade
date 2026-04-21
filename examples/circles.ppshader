@@ -1,0 +1,20 @@
+// circles.ppshader — Shape-mode animated circles demo
+// Creates a ring of colored circles with staggered appear animations
+
+@shape
+shader circles {
+    void main() {
+        for (int i = 0; i < 10; i = i + 1) {
+            float angle = float(i) * 36.0;
+            float cx = 0.5 + cos(angle * 0.01745) * 0.3;
+            float cy = 0.5 + sin(angle * 0.01745) * 0.3;
+            circle c = circle(
+                center: vec2(cx, cy),
+                radius: 0.04,
+                color: hsv(angle, 0.9, 0.9)
+            );
+            emit(c);
+            animate(c, "fade", delay: float(i) * 0.3, duration: 0.5);
+        }
+    }
+}

@@ -1,0 +1,14 @@
+// gradient.ppshader — Pixel-mode color gradient demo
+// Renders a smooth RGB gradient across the slide
+
+@pixel(grid: 50x40)
+shader gradient {
+    uniform float time;
+
+    vec4 main(vec2 uv) {
+        float r = uv.x;
+        float g = uv.y;
+        float b = sin(time * 3.14) * 0.5 + 0.5;
+        return vec4(r, g, b, 1.0);
+    }
+}

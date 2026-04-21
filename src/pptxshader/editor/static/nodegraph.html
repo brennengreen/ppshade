@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>pptxshader — Node Graph</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/litegraph.js/0.7.18/css/litegraph.min.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #1e1e2e;
+    --surface: #181825;
+    --border: #313244;
+    --text: #cdd6f4;
+    --accent: #89b4fa;
+    --green: #a6e3a1;
+    --red: #f38ba8;
+    --yellow: #f9e2af;
+    --dim: #6c7086;
+  }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    height: 48px;
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  header h1 span { color: var(--dim); font-weight: 400; }
+  .header-controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+  }
+  .tab {
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    border-radius: 6px 6px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--dim);
+    background: transparent;
+    text-decoration: none;
+    transition: all 0.15s;
+  }
+  .tab:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+  .tab.active {
+    color: var(--accent);
+    background: var(--bg);
+    border-bottom-color: var(--bg);
+  }
+  .btn {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--surface);
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-secondary {
+    background: var(--border);
+    color: var(--text);
+  }
+  .btn-secondary:hover { background: #45475a; }
+  .btn-green {
+    background: var(--green);
+    color: var(--surface);
+  }
+  .btn-green:hover { filter: brightness(1.1); }
+
+  /* Main layout */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Graph canvas */
+  #graph-area {
+    flex: 1;
+    position: relative;
+  }
+  #graph-canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Properties panel */
+  #props-panel {
+    width: 300px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  #props-panel h3 {
+    font-size: 14px;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .prop-group { display: flex; flex-direction: column; gap: 6px; }
+  .prop-group label {
+    font-size: 11px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .prop-group input, .prop-group textarea, .prop-group select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 13px;
+    font-family: 'Cascadia Code', 'Fira Code', monospace;
+  }
+  .prop-group textarea {
+    min-height: 120px;
+    resize: vertical;
+  }
+  .prop-group input:focus, .prop-group textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  /* Preview overlay */
+  #slide-preview {
+    position: absolute;
+    bottom: 16px;
+    right: 320px;
+    width: 480px;
+    height: 270px;
+    background: #000;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    overflow: hidden;
+    z-index: 10;
+    transition: all 0.25s ease;
+  }
+  #slide-preview.expanded {
+    width: calc(100% - 340px);
+    height: calc(100% - 32px);
+    bottom: 16px;
+    right: 320px;
+    border-radius: 8px;
+  }
+  #slide-preview canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  #slide-preview .preview-label {
+    position: absolute;
+    top: 4px;
+    left: 8px;
+    font-size: 10px;
+    color: var(--dim);
+    pointer-events: none;
+  }
+  #slide-preview .preview-toggle {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    font-size: 14px;
+    color: var(--dim);
+    cursor: pointer;
+    pointer-events: all;
+    background: rgba(0,0,0,0.5);
+    border: none;
+    border-radius: 4px;
+    padding: 2px 6px;
+    transition: color 0.15s;
+  }
+  #slide-preview .preview-toggle:hover { color: var(--text); }
+
+  /* Status bar */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 16px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    height: 28px;
+    flex-shrink: 0;
+    font-size: 11px;
+  }
+  .status-bar .status-ok { color: var(--green); }
+  .status-bar .status-info { color: var(--dim); }
+
+  /* Override LiteGraph dark theme */
+  .litegraph .litecontextmenu { font-family: 'Segoe UI', system-ui, sans-serif; }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="display: flex; align-items: center; gap: 20px;">
+    <h1>pptxshader <span>node graph</span></h1>
+    <div class="tab-bar">
+      <a href="/" class="tab">Code Editor</a>
+      <a href="/graph" class="tab active">Node Graph</a>
+    </div>
+  </div>
+  <div class="header-controls">
+    <button class="btn btn-secondary" id="btn-clear">Clear</button>
+    <button class="btn btn-secondary" id="btn-default">Default Scene</button>
+    <button class="btn btn-green" id="btn-export">Export .pptx</button>
+  </div>
+</header>
+
+<div class="main">
+  <div id="graph-area">
+    <canvas id="graph-canvas"></canvas>
+  </div>
+  <div id="props-panel">
+    <h3>Properties</h3>
+    <p style="font-size: 12px; color: var(--dim);">Select a node to edit its properties.</p>
+  </div>
+  <div id="slide-preview">
+    <canvas id="preview-canvas" width="960" height="540"></canvas>
+    <div class="preview-label">Preview</div>
+    <button class="preview-toggle" id="preview-toggle" title="Toggle size">⛶</button>
+  </div>
+</div>
+
+<div class="status-bar">
+  <span id="status" class="status-ok">Ready</span>
+  <span id="stats" class="status-info"></span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/litegraph.js/0.7.18/build/litegraph.min.js"></script>
+<script>
+(function() {
+  // ============================================================
+  // LiteGraph setup
+  // ============================================================
+  const LG = LiteGraph;
+  const LGC = LGraphCanvas;
+
+  // Clear all default LiteGraph node types (MIDI, gamepad, audio, math, etc.)
+  const keepPrefixes = ['output/', 'layout/', 'content/', 'effects/'];
+  const allTypes = Object.keys(LG.registered_node_types);
+  for (const t of allTypes) {
+    if (!keepPrefixes.some(p => t.startsWith(p))) {
+      delete LG.registered_node_types[t];
+    }
+  }
+  // Also clear the searchbox cache
+  if (LG.searchbox_extras) LG.searchbox_extras = {};
+
+  // Custom colors
+  const COLORS = {
+    slide: '#4a9eff',
+    image: '#e6a023',
+    text: '#a6e3a1',
+    shape: '#f38ba8',
+    shader: '#cba6f7',
+    fx: '#fab387',
+    output: '#89b4fa',
+  };
+
+  // ============================================================
+  // Node: Presentation Output
+  // ============================================================
+  function OutputNode() {
+    for (let i = 1; i <= 6; i++) {
+      this.addInput('Slide ' + i, 'slides');
+    }
+    this.properties = {
+      slide_width: 16,
+      slide_height: 9,
+    };
+    this.size = [180, 180];
+    this.color = COLORS.output;
+  }
+  OutputNode.title = 'Presentation';
+  OutputNode.desc = 'Final PPTX output — connect slides here';
+  OutputNode.prototype.onDrawForeground = function(ctx) {
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#89b4fa';
+    ctx.fillText(this.properties.slide_width + ' x ' + this.properties.slide_height + ' in', 10, this.size[1] - 8);
+  };
+  LG.registerNodeType('output/presentation', OutputNode);
+
+  // ============================================================
+  // Node: Slide
+  // ============================================================
+  function SlideNode() {
+    // Numbered element inputs so multiple nodes can connect
+    for (let i = 1; i <= 8; i++) {
+      this.addInput('Elem ' + i, 'elements');
+    }
+    this.addInput('Background', 'background');
+    this.addOutput('Slide', 'slides');
+    this.properties = {
+      title: 'Slide 1',
+      bg_color: [15, 15, 25],
+      order: 1,
+    };
+    this.size = [200, 260];
+    this.color = COLORS.slide;
+  }
+  SlideNode.title = 'Slide';
+  SlideNode.desc = 'A single presentation slide';
+  LG.registerNodeType('layout/slide', SlideNode);
+
+  // ============================================================
+  // Node: Image
+  // ============================================================
+  function ImageNode() {
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      src: '',            // image filename from cards dir
+      x: 0.1,
+      y: 0.2,
+      width: 0.3,
+      height: 0.4,
+      corner_radius: 0,
+      z_order: 0,
+    };
+    this.size = [200, 80];
+    this.color = COLORS.image;
+
+    // Load available images
+    this._images = [];
+    fetch('/api/card-images').then(r => r.json()).then(d => {
+      this._images = d.images || [];
+      if (this._images.length > 0 && !this.properties.src) {
+        this.properties.src = this._images[0];
+      }
+    });
+  }
+  ImageNode.title = 'Image';
+  ImageNode.desc = 'An image element on a slide';
+  ImageNode.prototype.onDrawForeground = function(ctx) {
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#aaa';
+    const name = this.properties.src || '(none)';
+    ctx.fillText(name.replace('copilot-image-', '').slice(0, 20), 10, 35);
+  };
+  LG.registerNodeType('content/image', ImageNode);
+
+  // ============================================================
+  // Node: Text
+  // ============================================================
+  function TextNode() {
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      content: 'Hello World',
+      x: 0.05,
+      y: 0.05,
+      width: 0.9,
+      height: 0.15,
+      font_size: 36,
+      bold: true,
+      color: [255, 255, 255],
+      align: 'center',
+      z_order: 10,
+    };
+    this.size = [200, 60];
+    this.color = COLORS.text;
+  }
+  TextNode.title = 'Text';
+  TextNode.desc = 'A text element on a slide';
+  TextNode.prototype.onDrawForeground = function(ctx) {
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('"' + (this.properties.content || '').slice(0, 24) + '"', 10, 35);
+  };
+  LG.registerNodeType('content/text', TextNode);
+
+  // ============================================================
+  // Node: Shape
+  // ============================================================
+  function ShapeNode() {
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      shape_type: 'rect',  // rect, circle, line
+      x: 0.1,
+      y: 0.1,
+      width: 0.2,
+      height: 0.2,
+      color: [100, 100, 200],
+      opacity: 1.0,
+      corner_radius: 0,
+      z_order: 0,
+    };
+    this.size = [180, 60];
+    this.color = COLORS.shape;
+  }
+  ShapeNode.title = 'Shape';
+  ShapeNode.desc = 'A shape element (rect, circle, line)';
+  LG.registerNodeType('content/shape', ShapeNode);
+
+  // ============================================================
+  // Node: Gradient (parameterized background gradient)
+  // ============================================================
+  function GradientNode() {
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      color_top: [20, 20, 40],
+      color_bottom: [5, 5, 15],
+      direction: 'vertical',  // vertical, horizontal, diagonal
+      x: 0.0,
+      y: 0.0,
+      width: 1.0,
+      height: 1.0,
+      z_order: -10,
+    };
+    this.size = [200, 60];
+    this.color = '#6c7086';
+  }
+  GradientNode.title = 'Gradient';
+  GradientNode.desc = 'A gradient fill rectangle';
+  GradientNode.prototype.onDrawForeground = function(ctx) {
+    const t = this.properties.color_top;
+    const b = this.properties.color_bottom;
+    const grad = ctx.createLinearGradient(10, 25, 10, 45);
+    grad.addColorStop(0, `rgb(${t[0]},${t[1]},${t[2]})`);
+    grad.addColorStop(1, `rgb(${b[0]},${b[1]},${b[2]})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(10, 25, this.size[0] - 20, 20);
+  };
+  LG.registerNodeType('content/gradient', GradientNode);
+
+  // ============================================================
+  // Node: Divider (decorative line/bar)
+  // ============================================================
+  function DividerNode() {
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      x: 0.2,
+      y: 0.5,
+      width: 0.6,
+      height: 0.004,
+      color: [255, 255, 255],
+      opacity: 0.3,
+      z_order: 5,
+    };
+    this.size = [180, 50];
+    this.color = '#585b70';
+  }
+  DividerNode.title = 'Divider';
+  DividerNode.desc = 'A decorative line or bar';
+  LG.registerNodeType('content/divider', DividerNode);
+
+  // ============================================================
+  // Node: Shader
+  // ============================================================
+  function ShaderNode() {
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      code: `@pixel(grid: 30x20)\nshader bg {\n    vec4 main(vec2 uv) {\n        float r = uv.x;\n        float g = uv.y;\n        float b = 0.5;\n        return vec4(r, g, b, 1.0);\n    }\n}`,
+      x: 0.0,
+      y: 0.0,
+      width: 1.0,
+      height: 1.0,
+      time: 0.0,
+      z_order: -10,
+    };
+    this.size = [220, 80];
+    this.color = COLORS.shader;
+  }
+  ShaderNode.title = 'Shader';
+  ShaderNode.desc = 'A pixel shader rendered as a background or overlay';
+  ShaderNode.prototype.onDrawForeground = function(ctx) {
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#cba6f7';
+    ctx.fillText('shader (edit in props)', 10, 40);
+  };
+  LG.registerNodeType('content/shader', ShaderNode);
+
+  // ============================================================
+  // Node: FX
+  // ============================================================
+  function FXNode() {
+    this.addInput('Element', 'elements');
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      reflection: true,
+      refl_opacity: 0.3,
+      refl_height: 0.45,
+      refl_blur: 2.0,
+      glow: true,
+      glow_color: [16, 124, 16],
+      glow_radius: 18,
+      glow_opacity: 0.35,
+      shadow: true,
+      shadow_blur: 24,
+      shadow_dist: 10,
+      shadow_opacity: 0.7,
+    };
+    this.size = [180, 60];
+    this.color = COLORS.fx;
+  }
+  FXNode.title = 'FX Effects';
+  FXNode.desc = 'Apply reflection, glow, shadow effects';
+  LG.registerNodeType('effects/fx', FXNode);
+
+  // ============================================================
+  // Node: Showcase (3D card compositor)
+  // ============================================================
+  function ShowcaseNode() {
+    for (let i = 1; i <= 5; i++) {
+      this.addInput('Card ' + i, 'elements');
+    }
+    this.addOutput('Element', 'elements');
+    this.properties = {
+      x: 0.0,
+      y: 0.0,
+      width: 1.0,
+      height: 1.0,
+      card_width: 280,
+      card_height: 380,
+      card_spacing: 40,
+      card_y: 0.28,
+      perspective_strength: 0.12,
+      auto_fan: true,
+      refl_enabled: true,
+      refl_opacity: 0.30,
+      refl_roughness: 0.4,
+      refl_blur: 2.0,
+      glow_enabled: true,
+      glow_color: [107, 203, 119],
+      glow_radius: 60,
+      glow_opacity: 0.15,
+      bg_color: [8, 8, 14],
+      z_order: -5,
+    };
+    this.size = [200, 180];
+    this.color = '#e6a0d0';
+
+    // Load available images for fallback
+    this._images = [];
+    fetch('/api/card-images').then(r => r.json()).then(d => {
+      this._images = d.images || [];
+    });
+  }
+  ShowcaseNode.title = 'Showcase';
+  ShowcaseNode.desc = '3D card showcase with perspective, reflections, and glow';
+  ShowcaseNode.prototype.onDrawForeground = function(ctx) {
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#e6a0d0';
+    ctx.fillText('3D card showcase', 10, this.size[1] - 30);
+    // Show connected card count
+    let count = 0;
+    for (let i = 0; i < 5; i++) {
+      if (this.inputs[i] && this.inputs[i].link != null) count++;
+    }
+    ctx.fillStyle = '#aaa';
+    ctx.fillText(count + ' card(s) connected', 10, this.size[1] - 14);
+  };
+  LG.registerNodeType('effects/showcase', ShowcaseNode);
+
+  // ============================================================
+  // Graph instance
+  // ============================================================
+  const graph = new LGraph();
+  const canvasEl = document.getElementById('graph-canvas');
+
+  // Size the canvas to its container
+  function resizeCanvas() {
+    const area = document.getElementById('graph-area');
+    canvasEl.width = area.clientWidth;
+    canvasEl.height = area.clientHeight;
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  const graphCanvas = new LGC(canvasEl, graph);
+  graphCanvas.background_image = null;
+  graphCanvas.render_shadows = false;
+  graphCanvas.clear_background = true;
+  graphCanvas.background_color = '#1a1a2e';
+  graphCanvas.default_connection_color = { link_color: '#89b4fa' };
+
+  // ============================================================
+  // Properties panel
+  // ============================================================
+  const propsPanel = document.getElementById('props-panel');
+  let selectedNode = null;
+
+  function buildPropsPanel(node) {
+    selectedNode = node;
+    propsPanel.innerHTML = '';
+
+    if (!node) {
+      propsPanel.innerHTML = '<h3>Properties</h3><p style="font-size:12px;color:var(--dim)">Select a node to edit its properties.</p>';
+      return;
+    }
+
+    const h3 = document.createElement('h3');
+    h3.textContent = node.title || node.type;
+    propsPanel.appendChild(h3);
+
+    for (const [key, val] of Object.entries(node.properties)) {
+      const group = document.createElement('div');
+      group.className = 'prop-group';
+
+      const label = document.createElement('label');
+      label.textContent = key.replace(/_/g, ' ');
+      group.appendChild(label);
+
+      if (key === 'code') {
+        // Shader code editor
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.minHeight = '200px';
+        ta.addEventListener('input', () => {
+          node.properties[key] = ta.value;
+          schedulePreview();
+        });
+        group.appendChild(ta);
+      } else if (key === 'src' && node._images) {
+        // Image selector
+        const sel = document.createElement('select');
+        for (const img of node._images) {
+          const opt = document.createElement('option');
+          opt.value = img;
+          opt.textContent = img.replace('copilot-image-', '').replace('.png', '');
+          if (img === val) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          node.properties[key] = sel.value;
+          schedulePreview();
+        });
+        group.appendChild(sel);
+      } else if (key === 'shape_type') {
+        const sel = document.createElement('select');
+        for (const t of ['rect', 'circle', 'line']) {
+          const opt = document.createElement('option');
+          opt.value = t;
+          opt.textContent = t;
+          if (t === val) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          node.properties[key] = sel.value;
+          schedulePreview();
+        });
+        group.appendChild(sel);
+      } else if (key === 'align') {
+        const sel = document.createElement('select');
+        for (const t of ['left', 'center', 'right']) {
+          const opt = document.createElement('option');
+          opt.value = t;
+          opt.textContent = t;
+          if (t === val) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          node.properties[key] = sel.value;
+          schedulePreview();
+        });
+        group.appendChild(sel);
+      } else if (typeof val === 'boolean') {
+        const inp = document.createElement('input');
+        inp.type = 'checkbox';
+        inp.checked = val;
+        inp.addEventListener('change', () => {
+          node.properties[key] = inp.checked;
+          schedulePreview();
+        });
+        group.appendChild(inp);
+      } else if (Array.isArray(val) && val.length === 3) {
+        // RGB color
+        const hex = '#' + val.map(c => Math.round(c).toString(16).padStart(2, '0')).join('');
+        const inp = document.createElement('input');
+        inp.type = 'color';
+        inp.value = hex;
+        inp.addEventListener('input', () => {
+          const h = inp.value;
+          node.properties[key] = [
+            parseInt(h.slice(1, 3), 16),
+            parseInt(h.slice(3, 5), 16),
+            parseInt(h.slice(5, 7), 16),
+          ];
+          schedulePreview();
+        });
+        group.appendChild(inp);
+      } else if (typeof val === 'number') {
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.value = val;
+        inp.step = Number.isInteger(val) ? '1' : '0.01';
+        inp.addEventListener('input', () => {
+          node.properties[key] = parseFloat(inp.value) || 0;
+          schedulePreview();
+        });
+        group.appendChild(inp);
+      } else {
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = val;
+        inp.addEventListener('input', () => {
+          node.properties[key] = inp.value;
+          schedulePreview();
+        });
+        group.appendChild(inp);
+      }
+
+      propsPanel.appendChild(group);
+    }
+  }
+
+  // Listen for node selection
+  graphCanvas.onNodeSelected = function(node) {
+    buildPropsPanel(node);
+  };
+  graphCanvas.onNodeDeselected = function(node) {
+    buildPropsPanel(null);
+  };
+
+  // ============================================================
+  // Graph → Presentation IR
+  // ============================================================
+  function graphToIR() {
+    const ir = {
+      slide_width: 16,
+      slide_height: 9,
+      slides: [],
+    };
+
+    const outputNodes = graph.findNodesByType('output/presentation');
+    if (outputNodes.length === 0) return ir;
+    const outNode = outputNodes[0];
+    ir.slide_width = outNode.properties.slide_width || 16;
+    ir.slide_height = outNode.properties.slide_height || 9;
+
+    // Scan all 6 slide inputs
+    for (let slot = 0; slot < 6; slot++) {
+      const links = getInputLinks(outNode, slot);
+      for (const link of links) {
+        const slideNode = graph.getNodeById(link.origin_id);
+        if (slideNode && slideNode.type === 'layout/slide') {
+          const slideIR = buildSlideIR(slideNode);
+          slideIR.order = slot; // Use slot index as order
+          ir.slides.push(slideIR);
+        }
+      }
+    }
+
+    ir.slides.sort((a, b) => a.order - b.order);
+    return ir;
+  }
+
+  function getInputLinks(node, slotIndex) {
+    // Get all links connected to an input slot
+    const links = [];
+    if (!node.inputs || !node.inputs[slotIndex]) return links;
+
+    const slot = node.inputs[slotIndex];
+    if (slot.link != null) {
+      const l = graph.links[slot.link];
+      if (l) links.push(l);
+    }
+    // LiteGraph multi-link support
+    if (slot.links) {
+      for (const lid of slot.links) {
+        const l = graph.links[lid];
+        if (l) links.push(l);
+      }
+    }
+    return links;
+  }
+
+  function buildSlideIR(slideNode) {
+    const slide = {
+      title: slideNode.properties.title,
+      bg_color: slideNode.properties.bg_color,
+      order: slideNode.properties.order || 1,
+      elements: [],
+    };
+
+    // Collect elements from all 8 element inputs (slots 0-7)
+    for (let slot = 0; slot < 8; slot++) {
+      const links = getInputLinks(slideNode, slot);
+      for (const link of links) {
+        const elemNode = graph.getNodeById(link.origin_id);
+        if (elemNode) {
+          const elements = collectElements(elemNode);
+          slide.elements.push(...elements);
+        }
+      }
+    }
+
+    // Background input (slot 8)
+    const bgLinks = getInputLinks(slideNode, 8);
+    for (const link of bgLinks) {
+      const bgNode = graph.getNodeById(link.origin_id);
+      if (bgNode) {
+        const elements = collectElements(bgNode);
+        for (const el of elements) {
+          el.z_order = -100; // Background goes behind
+        }
+        slide.elements.push(...elements);
+      }
+    }
+
+    // Sort by z_order
+    slide.elements.sort((a, b) => (a.z_order || 0) - (b.z_order || 0));
+    return slide;
+  }
+
+  function collectElements(node) {
+    // Recursively collect elements, handling FX pass-through
+    const elements = [];
+
+    if (node.type === 'content/image') {
+      elements.push({
+        type: 'image',
+        ...node.properties,
+      });
+    } else if (node.type === 'content/text') {
+      elements.push({
+        type: 'text',
+        ...node.properties,
+      });
+    } else if (node.type === 'content/shape') {
+      elements.push({
+        type: 'shape',
+        ...node.properties,
+      });
+    } else if (node.type === 'content/shader') {
+      elements.push({
+        type: 'shader',
+        ...node.properties,
+      });
+    } else if (node.type === 'content/gradient') {
+      elements.push({
+        type: 'gradient',
+        ...node.properties,
+      });
+    } else if (node.type === 'content/divider') {
+      elements.push({
+        type: 'divider',
+        ...node.properties,
+      });
+    } else if (node.type === 'effects/fx') {
+      // FX node: collect input elements and attach fx properties
+      const inputLinks = getInputLinks(node, 0);
+      for (const link of inputLinks) {
+        const srcNode = graph.getNodeById(link.origin_id);
+        if (srcNode) {
+          const srcElements = collectElements(srcNode);
+          for (const el of srcElements) {
+            el.fx = {
+              reflection: node.properties.reflection,
+              refl_opacity: node.properties.refl_opacity,
+              refl_height: node.properties.refl_height,
+              refl_blur: node.properties.refl_blur,
+              glow: node.properties.glow,
+              glow_color: node.properties.glow_color,
+              glow_radius: node.properties.glow_radius,
+              glow_opacity: node.properties.glow_opacity,
+              shadow: node.properties.shadow,
+              shadow_blur: node.properties.shadow_blur,
+              shadow_dist: node.properties.shadow_dist,
+              shadow_opacity: node.properties.shadow_opacity,
+            };
+          }
+          elements.push(...srcElements);
+        }
+      }
+    } else if (node.type === 'effects/showcase') {
+      // Showcase node: collect connected card images
+      const showcaseImages = [];
+      for (let i = 0; i < 5; i++) {
+        const links = getInputLinks(node, i);
+        for (const link of links) {
+          const srcNode = graph.getNodeById(link.origin_id);
+          if (srcNode && srcNode.type === 'content/image') {
+            showcaseImages.push(srcNode.properties.src);
+          }
+        }
+      }
+      elements.push({
+        type: 'showcase',
+        x: node.properties.x,
+        y: node.properties.y,
+        width: node.properties.width,
+        height: node.properties.height,
+        z_order: node.properties.z_order,
+        images: showcaseImages,
+        showcase_config: {
+          card_width: node.properties.card_width,
+          card_height: node.properties.card_height,
+          card_spacing: node.properties.card_spacing,
+          card_y: node.properties.card_y,
+          perspective_strength: node.properties.perspective_strength,
+          auto_fan: node.properties.auto_fan,
+          refl_enabled: node.properties.refl_enabled,
+          refl_opacity: node.properties.refl_opacity,
+          refl_roughness: node.properties.refl_roughness,
+          refl_blur: node.properties.refl_blur,
+          glow_enabled: node.properties.glow_enabled,
+          glow_color: node.properties.glow_color,
+          glow_radius: node.properties.glow_radius,
+          glow_opacity: node.properties.glow_opacity,
+          bg_color: node.properties.bg_color,
+        },
+      });
+    }
+
+    return elements;
+  }
+
+  // ============================================================
+  // Preview rendering
+  // ============================================================
+  const previewCanvas = document.getElementById('preview-canvas');
+  const pCtx = previewCanvas.getContext('2d');
+  let previewTimeout = null;
+  const imageCache = {};
+  let currentPreviewSlide = 0;
+  let previewVersion = 0;       // Prevents stale async renders
+  let activeAbort = null;       // AbortController for in-flight requests
+
+  function schedulePreview() {
+    clearTimeout(previewTimeout);
+    previewTimeout = setTimeout(renderPreview, 200);
+  }
+
+  async function loadImage(src) {
+    if (imageCache[src]) return imageCache[src];
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => { imageCache[src] = img; resolve(img); };
+      img.onerror = () => resolve(null);
+      img.src = '/api/cards/' + src;
+    });
+  }
+
+  // Load a server-rendered image (shader or showcase)
+  async function loadRenderedImage(cacheKey, fetchFn) {
+    if (imageCache[cacheKey]) return imageCache[cacheKey];
+    try {
+      const blob = await fetchFn();
+      if (!blob) return null;
+      const url = URL.createObjectURL(blob);
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { imageCache[cacheKey] = img; resolve(img); };
+        img.onerror = () => resolve(null);
+        img.src = url;
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function renderPreview() {
+    // Cancel any pending network requests
+    if (activeAbort) activeAbort.abort();
+    activeAbort = new AbortController();
+    const myVersion = ++previewVersion;
+    const signal = activeAbort.signal;
+
+    const ir = graphToIR();
+    const pw = previewCanvas.width;
+    const ph = previewCanvas.height;
+
+    pCtx.fillStyle = '#111';
+    pCtx.fillRect(0, 0, pw, ph);
+
+    if (ir.slides.length === 0) {
+      pCtx.font = '14px sans-serif';
+      pCtx.fillStyle = '#555';
+      pCtx.textAlign = 'center';
+      pCtx.fillText('Connect nodes to see preview', pw / 2, ph / 2);
+      pCtx.textAlign = 'start';
+      updateStats(ir);
+      return;
+    }
+
+    // Clamp slide index
+    if (currentPreviewSlide >= ir.slides.length) currentPreviewSlide = 0;
+    const slide = ir.slides[currentPreviewSlide];
+    const bg = slide.bg_color || [15, 15, 25];
+    pCtx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+    pCtx.fillRect(0, 0, pw, ph);
+
+    for (const el of slide.elements) {
+      if (myVersion !== previewVersion) return; // Stale render
+      await renderElement(pCtx, el, pw, ph, bg, signal);
+    }
+    if (myVersion !== previewVersion) return;
+
+    // Draw slide navigation if multiple slides
+    if (ir.slides.length > 1) {
+      const navY = ph - 24;
+      const dotR = 5;
+      const dotGap = 18;
+      const totalDots = ir.slides.length;
+      const startX = (pw - (totalDots - 1) * dotGap) / 2;
+
+      for (let i = 0; i < totalDots; i++) {
+        pCtx.beginPath();
+        pCtx.arc(startX + i * dotGap, navY, dotR, 0, Math.PI * 2);
+        if (i === currentPreviewSlide) {
+          pCtx.fillStyle = '#89b4fa';
+        } else {
+          pCtx.fillStyle = 'rgba(255,255,255,0.25)';
+        }
+        pCtx.fill();
+      }
+
+      // Slide label
+      pCtx.font = '11px sans-serif';
+      pCtx.fillStyle = 'rgba(255,255,255,0.4)';
+      pCtx.textAlign = 'center';
+      pCtx.fillText(slide.title || ('Slide ' + (currentPreviewSlide + 1)), pw / 2, navY - 12);
+      pCtx.textAlign = 'start';
+    }
+
+    updateStats(ir);
+  }
+
+  async function renderElement(ctx, el, pw, ph, bg, signal) {
+    const ex = el.x * pw;
+    const ey = el.y * ph;
+    const ew = el.width * pw;
+    const eh = el.height * ph;
+
+    // Shadow
+    if (el.fx && el.fx.shadow) {
+      ctx.save();
+      ctx.shadowColor = `rgba(0,0,0,${el.fx.shadow_opacity || 0.7})`;
+      ctx.shadowBlur = el.fx.shadow_blur || 24;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = (el.fx.shadow_dist || 10) * 0.6;
+      ctx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+      ctx.fillRect(ex, ey, ew, eh);
+      ctx.restore();
+    }
+
+    // Glow
+    if (el.fx && el.fx.glow) {
+      const gc = el.fx.glow_color || [16, 124, 16];
+      for (let p = 0; p < 3; p++) {
+        ctx.save();
+        ctx.shadowColor = `rgba(${gc[0]},${gc[1]},${gc[2]},${el.fx.glow_opacity || 0.35})`;
+        ctx.shadowBlur = (el.fx.glow_radius || 18) + p * 4;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+        ctx.fillRect(ex, ey, ew, eh);
+        ctx.restore();
+      }
+    }
+
+    if (el.type === 'image') {
+      const img = await loadImage(el.src);
+      if (img) {
+        const cr = el.corner_radius || 0;
+        ctx.save();
+        if (cr > 0) {
+          drawRoundRect(ctx, ex, ey, ew, eh, cr * (pw / 960));
+          ctx.clip();
+        }
+        ctx.drawImage(img, ex, ey, ew, eh);
+        ctx.restore();
+
+        // Reflection
+        if (el.fx && el.fx.reflection) {
+          const reflH = (el.fx.refl_height || 0.45) * eh;
+          const reflY = ey + eh + 3;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(ex, reflY, ew, reflH);
+          ctx.clip();
+          ctx.globalAlpha = el.fx.refl_opacity || 0.3;
+          ctx.translate(0, 2 * (ey + eh) + 3);
+          ctx.scale(1, -1);
+          ctx.drawImage(img, ex, ey, ew, eh);
+          ctx.restore();
+
+          // Fade
+          ctx.save();
+          const grad = ctx.createLinearGradient(0, reflY, 0, reflY + reflH);
+          grad.addColorStop(0, `rgba(${bg[0]},${bg[1]},${bg[2]},0)`);
+          grad.addColorStop(0.5, `rgba(${bg[0]},${bg[1]},${bg[2]},0.7)`);
+          grad.addColorStop(1, `rgba(${bg[0]},${bg[1]},${bg[2]},1)`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(ex, reflY, ew, reflH);
+          ctx.restore();
+        }
+      }
+    } else if (el.type === 'text') {
+      const color = el.color || [255, 255, 255];
+      const size = Math.round((el.font_size || 36) * (pw / 960));
+      ctx.font = `${el.bold ? 'bold ' : ''}${size}px 'Segoe UI', system-ui, sans-serif`;
+      ctx.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
+      ctx.textAlign = el.align || 'left';
+      const tx = el.align === 'center' ? ex + ew / 2 : el.align === 'right' ? ex + ew : ex;
+      ctx.fillText(el.content || '', tx, ey + size);
+      ctx.textAlign = 'start';
+    } else if (el.type === 'shape') {
+      const color = el.color || [100, 100, 200];
+      ctx.fillStyle = `rgba(${color[0]},${color[1]},${color[2]},${el.opacity || 1})`;
+      if (el.shape_type === 'circle') {
+        ctx.beginPath();
+        ctx.arc(ex + ew / 2, ey + eh / 2, Math.min(ew, eh) / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        if (el.corner_radius > 0) {
+          drawRoundRect(ctx, ex, ey, ew, eh, el.corner_radius);
+          ctx.fill();
+        } else {
+          ctx.fillRect(ex, ey, ew, eh);
+        }
+      }
+    } else if (el.type === 'shader') {
+      // Render shader via backend API
+      const code = el.code || '';
+      const cacheKey = 'shader:' + code + ':' + (el.time || 0) + ':' + Math.round(ew) + 'x' + Math.round(eh);
+      const img = await loadRenderedImage(cacheKey, async () => {
+        try {
+          const resp = await fetch('/api/render-shader', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code: code,
+              time: el.time || 0,
+              width: Math.max(100, Math.round(ew)),
+              height: Math.max(75, Math.round(eh)),
+            }),
+            signal: signal,
+          });
+          if (!resp.ok) return null;
+          return await resp.blob();
+        } catch (e) { return null; }
+      });
+      if (img) {
+        ctx.drawImage(img, ex, ey, ew, eh);
+      } else {
+        // Fallback placeholder
+        const grad = ctx.createLinearGradient(ex, ey, ex + ew, ey + eh);
+        grad.addColorStop(0, '#2a1a4e');
+        grad.addColorStop(1, '#1a3a5e');
+        ctx.fillStyle = grad;
+        ctx.fillRect(ex, ey, ew, eh);
+        ctx.font = Math.round(10 * (pw / 640)) + 'px sans-serif';
+        ctx.fillStyle = '#999';
+        ctx.fillText('⚡ shader (loading...)', ex + 4, ey + 14);
+      }
+    } else if (el.type === 'showcase') {
+      // Render 3D card showcase via backend API
+      const images = el.images || [];
+      const scfg = el.showcase_config || {};
+      const cacheKey = 'showcase:' + images.join(',') + ':' + JSON.stringify(scfg);
+      const img = await loadRenderedImage(cacheKey, async () => {
+        try {
+          const resp = await fetch('/api/render-showcase', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              images: images,
+              config: scfg,
+              width: Math.max(200, Math.round(ew)),
+              height: Math.max(150, Math.round(eh)),
+            }),
+            signal: signal,
+          });
+          if (!resp.ok) return null;
+          return await resp.blob();
+        } catch (e) { return null; }
+      });
+      if (img) {
+        ctx.drawImage(img, ex, ey, ew, eh);
+      } else {
+        // Placeholder
+        ctx.fillStyle = '#0a0a12';
+        ctx.fillRect(ex, ey, ew, eh);
+        ctx.font = Math.round(12 * (pw / 640)) + 'px sans-serif';
+        ctx.fillStyle = '#999';
+        ctx.fillText('🎴 showcase (loading...)', ex + 8, ey + eh / 2);
+      }
+    } else if (el.type === 'gradient') {
+      const ct = el.color_top || [20, 20, 40];
+      const cb = el.color_bottom || [5, 5, 15];
+      let grad;
+      if (el.direction === 'horizontal') {
+        grad = ctx.createLinearGradient(ex, ey, ex + ew, ey);
+      } else if (el.direction === 'diagonal') {
+        grad = ctx.createLinearGradient(ex, ey, ex + ew, ey + eh);
+      } else {
+        grad = ctx.createLinearGradient(ex, ey, ex, ey + eh);
+      }
+      grad.addColorStop(0, `rgb(${ct[0]},${ct[1]},${ct[2]})`);
+      grad.addColorStop(1, `rgb(${cb[0]},${cb[1]},${cb[2]})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(ex, ey, ew, eh);
+    } else if (el.type === 'divider') {
+      const dc = el.color || [255, 255, 255];
+      ctx.save();
+      ctx.globalAlpha = el.opacity || 0.3;
+      ctx.fillStyle = `rgb(${dc[0]},${dc[1]},${dc[2]})`;
+      ctx.fillRect(ex, ey, ew, eh);
+      ctx.restore();
+    }
+  }
+
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function updateStats(ir) {
+    const statsEl = document.getElementById('stats');
+    const total = ir.slides.reduce((sum, s) => sum + s.elements.length, 0);
+    statsEl.textContent = `${ir.slides.length} slide(s) · ${total} element(s)`;
+  }
+
+  // ============================================================
+  // Default scene — advanced 4-slide presentation demo
+  // Shows BOTH shader kernels AND showcase compositor
+  // ============================================================
+  async function createDefaultScene() {
+    graph.clear();
+
+    // Consistent theme colors
+    const T = {
+      bg: [8, 8, 14],
+      accent: [107, 203, 119],   // muted green
+      accentDim: [50, 100, 55],
+      white: [245, 245, 250],
+      muted: [90, 95, 110],
+      gradTop: [18, 22, 45],
+      gradBot: [5, 5, 12],
+    };
+
+    // Layout grid — 5 columns: Content | FX/Showcase | Slides | Output
+    const COL = { content: 50, content2: 300, fx: 550, slide: 850, out: 1250 };
+    // 4 rows for 4 slides
+    const ROW = { s1: 0, s2: 480, s3: 1100, s4: 1650 };
+
+    // ─── PRESENTATION OUTPUT ───────────────────────────────
+    const out = LG.createNode('output/presentation');
+    out.pos = [COL.out, ROW.s2 + 200];
+    graph.add(out);
+
+    // Load card images
+    let cardImages = [];
+    try {
+      const resp = await fetch('/api/card-images');
+      const data = await resp.json();
+      cardImages = (data.images || []).slice(0, 5);
+    } catch (e) {}
+
+    // ═══════════════════════════════════════════════════════
+    // SLIDE 1 — Title Card (shader kernel background)
+    // ═══════════════════════════════════════════════════════
+    const slide1 = LG.createNode('layout/slide');
+    slide1.pos = [COL.slide, ROW.s1];
+    slide1.properties.title = 'Title Card';
+    slide1.properties.bg_color = T.bg;
+    graph.add(slide1);
+    slide1.connect(0, out, 0);
+
+    // Shader kernel background — nebula/space effect
+    const s1shader = LG.createNode('content/shader');
+    s1shader.pos = [COL.content, ROW.s1];
+    s1shader.properties.code = `@pixel(grid: 60x40)
+shader nebula {
+    uniform float time;
+    float noise(vec2 p) {
+        float x = sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453;
+        return fract(x);
+    }
+    vec4 main(vec2 uv) {
+        float n1 = noise(uv * 3.0 + vec2(time * 0.1, 0.0));
+        float n2 = noise(uv * 5.0 + vec2(0.0, time * 0.15));
+        float n3 = noise(uv * 7.0 + vec2(time * 0.05, time * 0.08));
+        float f = n1 * 0.5 + n2 * 0.3 + n3 * 0.2;
+        float r = f * 0.15 + uv.y * 0.05;
+        float g = f * 0.1 + 0.03;
+        float b = f * 0.25 + uv.y * 0.15 + 0.05;
+        return vec4(r, g, b, 1.0);
+    }
+}`;
+    s1shader.properties.x = 0; s1shader.properties.y = 0;
+    s1shader.properties.width = 1; s1shader.properties.height = 1;
+    s1shader.properties.z_order = -10;
+    graph.add(s1shader);
+    s1shader.connect(0, slide1, 0);
+
+    // Main title
+    const s1title = LG.createNode('content/text');
+    s1title.pos = [COL.content, ROW.s1 + 120];
+    s1title.properties.content = 'ARMORED CORE';
+    s1title.properties.x = 0.05; s1title.properties.y = 0.28;
+    s1title.properties.width = 0.9; s1title.properties.height = 0.15;
+    s1title.properties.font_size = 64;
+    s1title.properties.bold = true;
+    s1title.properties.color = T.white;
+    s1title.properties.align = 'center';
+    s1title.properties.z_order = 10;
+    graph.add(s1title);
+    s1title.connect(0, slide1, 1);
+
+    // Accent line
+    const s1div = LG.createNode('content/divider');
+    s1div.pos = [COL.content, ROW.s1 + 200];
+    s1div.properties.x = 0.3; s1div.properties.y = 0.45;
+    s1div.properties.width = 0.4; s1div.properties.height = 0.004;
+    s1div.properties.color = T.accent;
+    s1div.properties.opacity = 0.6;
+    s1div.properties.z_order = 10;
+    graph.add(s1div);
+    s1div.connect(0, slide1, 2);
+
+    // Subtitle
+    const s1sub = LG.createNode('content/text');
+    s1sub.pos = [COL.content, ROW.s1 + 270];
+    s1sub.properties.content = 'SEASON 3 UPDATE';
+    s1sub.properties.x = 0.05; s1sub.properties.y = 0.50;
+    s1sub.properties.width = 0.9; s1sub.properties.height = 0.07;
+    s1sub.properties.font_size = 20;
+    s1sub.properties.bold = false;
+    s1sub.properties.color = T.accent;
+    s1sub.properties.align = 'center';
+    s1sub.properties.z_order = 10;
+    graph.add(s1sub);
+    s1sub.connect(0, slide1, 3);
+
+    // Date
+    const s1date = LG.createNode('content/text');
+    s1date.pos = [COL.content, ROW.s1 + 340];
+    s1date.properties.content = 'APRIL 2026';
+    s1date.properties.x = 0.05; s1date.properties.y = 0.85;
+    s1date.properties.width = 0.9; s1date.properties.height = 0.05;
+    s1date.properties.font_size = 12;
+    s1date.properties.bold = false;
+    s1date.properties.color = T.muted;
+    s1date.properties.align = 'center';
+    s1date.properties.z_order = 10;
+    graph.add(s1date);
+    s1date.connect(0, slide1, 4);
+
+    // ═══════════════════════════════════════════════════════
+    // SLIDE 2 — 3D Card Showcase
+    // ═══════════════════════════════════════════════════════
+    const slide2 = LG.createNode('layout/slide');
+    slide2.pos = [COL.slide, ROW.s2];
+    slide2.properties.title = '3D Showcase';
+    slide2.properties.bg_color = T.bg;
+    graph.add(slide2);
+    slide2.connect(0, out, 1);
+
+    // Section header
+    const s2title = LG.createNode('content/text');
+    s2title.pos = [COL.content, ROW.s2];
+    s2title.properties.content = 'NEW FRAMES';
+    s2title.properties.x = 0.05; s2title.properties.y = 0.03;
+    s2title.properties.width = 0.9; s2title.properties.height = 0.08;
+    s2title.properties.font_size = 32;
+    s2title.properties.bold = true;
+    s2title.properties.color = T.white;
+    s2title.properties.align = 'center';
+    s2title.properties.z_order = 10;
+    graph.add(s2title);
+    s2title.connect(0, slide2, 0);
+
+    // Subheader
+    const s2sub = LG.createNode('content/text');
+    s2sub.pos = [COL.content, ROW.s2 + 70];
+    s2sub.properties.content = '5 battle-ready mechs';
+    s2sub.properties.x = 0.05; s2sub.properties.y = 0.12;
+    s2sub.properties.width = 0.9; s2sub.properties.height = 0.04;
+    s2sub.properties.font_size = 14;
+    s2sub.properties.bold = false;
+    s2sub.properties.color = T.accentDim;
+    s2sub.properties.align = 'center';
+    s2sub.properties.z_order = 10;
+    graph.add(s2sub);
+    s2sub.connect(0, slide2, 1);
+
+    // Showcase node with 5 card inputs
+    const showcase = LG.createNode('effects/showcase');
+    showcase.pos = [COL.fx, ROW.s2 + 160];
+    showcase.properties.x = 0;
+    showcase.properties.y = 0.15;
+    showcase.properties.width = 1.0;
+    showcase.properties.height = 0.85;
+    showcase.properties.glow_color = T.accent;
+    showcase.properties.bg_color = T.bg;
+    showcase.properties.z_order = 0;
+    graph.add(showcase);
+    showcase.connect(0, slide2, 2);
+
+    // Image nodes feeding into showcase
+    for (let i = 0; i < Math.min(5, cardImages.length); i++) {
+      const imgNode = LG.createNode('content/image');
+      imgNode.pos = [COL.content, ROW.s2 + 160 + i * 80];
+      imgNode.properties.src = cardImages[i];
+      graph.add(imgNode);
+      imgNode.connect(0, showcase, i);
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // SLIDE 3 — Gallery with FX pipeline
+    // ═══════════════════════════════════════════════════════
+    const slide3 = LG.createNode('layout/slide');
+    slide3.pos = [COL.slide, ROW.s3];
+    slide3.properties.title = 'FX Gallery';
+    slide3.properties.bg_color = T.bg;
+    graph.add(slide3);
+    slide3.connect(0, out, 2);
+
+    // Shader background — geometric grid pattern
+    const s3shader = LG.createNode('content/shader');
+    s3shader.pos = [COL.content, ROW.s3];
+    s3shader.properties.code = `@pixel(grid: 50x35)
+shader grid {
+    vec4 main(vec2 uv) {
+        float gx = fract(uv.x * 8.0);
+        float gy = fract(uv.y * 6.0);
+        float edge = step(0.95, gx) + step(0.95, gy);
+        float r = edge * 0.05 + 0.02;
+        float g = edge * 0.12 + 0.03;
+        float b = edge * 0.06 + 0.05;
+        return vec4(r, g, b, 1.0);
+    }
+}`;
+    s3shader.properties.x = 0; s3shader.properties.y = 0;
+    s3shader.properties.width = 1; s3shader.properties.height = 1;
+    s3shader.properties.z_order = -10;
+    graph.add(s3shader);
+    s3shader.connect(0, slide3, 0);
+
+    // Section title
+    const s3title = LG.createNode('content/text');
+    s3title.pos = [COL.content, ROW.s3 + 110];
+    s3title.properties.content = 'LOADOUT PREVIEW';
+    s3title.properties.x = 0.05; s3title.properties.y = 0.04;
+    s3title.properties.width = 0.9; s3title.properties.height = 0.08;
+    s3title.properties.font_size = 28;
+    s3title.properties.bold = true;
+    s3title.properties.color = T.white;
+    s3title.properties.align = 'center';
+    s3title.properties.z_order = 10;
+    graph.add(s3title);
+    s3title.connect(0, slide3, 1);
+
+    // 3 cards with FX pipeline (Image → FX → Slide)
+    const numFxCards = Math.min(3, cardImages.length);
+    const fxCardW = 0.22, fxCardH = 0.5, fxCardY = 0.22;
+    const fxTotalW = numFxCards * fxCardW;
+    const fxGap = (1.0 - fxTotalW) / (numFxCards + 1);
+
+    for (let i = 0; i < numFxCards; i++) {
+      const imgNode = LG.createNode('content/image');
+      imgNode.pos = [COL.content, ROW.s3 + 200 + i * 80];
+      imgNode.properties.src = cardImages[i];
+      imgNode.properties.x = fxGap + i * (fxCardW + fxGap);
+      imgNode.properties.y = fxCardY;
+      imgNode.properties.width = fxCardW;
+      imgNode.properties.height = fxCardH;
+      imgNode.properties.corner_radius = 12;
+      imgNode.properties.z_order = i;
+      graph.add(imgNode);
+
+      const fx = LG.createNode('effects/fx');
+      fx.pos = [COL.fx, ROW.s3 + 205 + i * 80];
+      fx.properties.glow_color = T.accent;
+      fx.properties.reflection = true;
+      fx.properties.glow = true;
+      fx.properties.shadow = true;
+      graph.add(fx);
+
+      imgNode.connect(0, fx, 0);
+      fx.connect(0, slide3, 2 + i);
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // SLIDE 4 — Credits
+    // ═══════════════════════════════════════════════════════
+    const slide4 = LG.createNode('layout/slide');
+    slide4.pos = [COL.slide, ROW.s4];
+    slide4.properties.title = 'Credits';
+    slide4.properties.bg_color = T.bg;
+    graph.add(slide4);
+    slide4.connect(0, out, 3);
+
+    // Gradient bg
+    const s4bg = LG.createNode('content/gradient');
+    s4bg.pos = [COL.content, ROW.s4];
+    s4bg.properties.color_top = T.gradTop;
+    s4bg.properties.color_bottom = [2, 2, 5];
+    s4bg.properties.direction = 'vertical';
+    s4bg.properties.x = 0; s4bg.properties.y = 0;
+    s4bg.properties.width = 1; s4bg.properties.height = 1;
+    s4bg.properties.z_order = -10;
+    graph.add(s4bg);
+    s4bg.connect(0, slide4, 0);
+
+    // Thank you
+    const s4title = LG.createNode('content/text');
+    s4title.pos = [COL.content, ROW.s4 + 80];
+    s4title.properties.content = 'THANK YOU';
+    s4title.properties.x = 0.05; s4title.properties.y = 0.30;
+    s4title.properties.width = 0.9; s4title.properties.height = 0.14;
+    s4title.properties.font_size = 52;
+    s4title.properties.bold = true;
+    s4title.properties.color = T.white;
+    s4title.properties.align = 'center';
+    s4title.properties.z_order = 10;
+    graph.add(s4title);
+    s4title.connect(0, slide4, 1);
+
+    // Divider
+    const s4div = LG.createNode('content/divider');
+    s4div.pos = [COL.content, ROW.s4 + 160];
+    s4div.properties.x = 0.35; s4div.properties.y = 0.48;
+    s4div.properties.width = 0.3; s4div.properties.height = 0.003;
+    s4div.properties.color = T.accent;
+    s4div.properties.opacity = 0.5;
+    s4div.properties.z_order = 10;
+    graph.add(s4div);
+    s4div.connect(0, slide4, 2);
+
+    // Tagline
+    const s4body = LG.createNode('content/text');
+    s4body.pos = [COL.content, ROW.s4 + 230];
+    s4body.properties.content = 'built with pptxshader';
+    s4body.properties.x = 0.05; s4body.properties.y = 0.54;
+    s4body.properties.width = 0.9; s4body.properties.height = 0.06;
+    s4body.properties.font_size = 16;
+    s4body.properties.bold = false;
+    s4body.properties.color = T.accent;
+    s4body.properties.align = 'center';
+    s4body.properties.z_order = 10;
+    graph.add(s4body);
+    s4body.connect(0, slide4, 3);
+
+    // Tech stack label
+    const s4tech = LG.createNode('content/text');
+    s4tech.pos = [COL.content, ROW.s4 + 300];
+    s4tech.properties.content = 'shader kernels · 3D showcase · FX pipeline';
+    s4tech.properties.x = 0.05; s4tech.properties.y = 0.63;
+    s4tech.properties.width = 0.9; s4tech.properties.height = 0.04;
+    s4tech.properties.font_size = 11;
+    s4tech.properties.bold = false;
+    s4tech.properties.color = T.muted;
+    s4tech.properties.align = 'center';
+    s4tech.properties.z_order = 10;
+    graph.add(s4tech);
+    s4tech.connect(0, slide4, 4);
+
+    graph.start();
+    setTimeout(renderPreview, 500);
+  }
+
+  // ============================================================
+  // Export
+  // ============================================================
+  async function exportPPTX() {
+    const ir = graphToIR();
+    const statusEl = document.getElementById('status');
+    const exportBtn = document.getElementById('btn-export');
+
+    exportBtn.textContent = 'Exporting...';
+    exportBtn.disabled = true;
+    statusEl.textContent = '⟳ Building PPTX...';
+    statusEl.className = 'status-compiling';
+
+    try {
+      const resp = await fetch('/api/compile-graph', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ir),
+      });
+      if (!resp.ok) {
+        const err = await resp.json();
+        alert('Export failed: ' + (err.error || 'Unknown error'));
+        statusEl.textContent = '✗ Export failed';
+        statusEl.className = 'status-error';
+        return;
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'presentation.pptx';
+      a.click();
+      URL.revokeObjectURL(url);
+      statusEl.textContent = '✓ Exported';
+      statusEl.className = 'status-ok';
+    } catch (e) {
+      alert('Export failed: ' + e.message);
+      statusEl.textContent = '✗ Error';
+    } finally {
+      exportBtn.textContent = 'Export .pptx';
+      exportBtn.disabled = false;
+    }
+  }
+
+  // ============================================================
+  // Event wiring
+  // ============================================================
+  document.getElementById('btn-export').addEventListener('click', exportPPTX);
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    graph.clear();
+    buildPropsPanel(null);
+    renderPreview();
+  });
+  document.getElementById('btn-default').addEventListener('click', createDefaultScene);
+
+  // Preview toggle
+  const previewEl = document.getElementById('slide-preview');
+  const previewToggle = document.getElementById('preview-toggle');
+  previewToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    previewEl.classList.toggle('expanded');
+    previewToggle.textContent = previewEl.classList.contains('expanded') ? '\u2716' : '\u26F6';
+    if (previewEl.classList.contains('expanded')) {
+      previewCanvas.width = 1920;
+      previewCanvas.height = 1080;
+    } else {
+      previewCanvas.width = 960;
+      previewCanvas.height = 540;
+    }
+    renderPreview();
+  });
+
+  // Click preview canvas to cycle slides
+  previewCanvas.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const ir = graphToIR();
+    if (ir.slides.length > 1) {
+      // Click left half = prev, right half = next
+      const rect = previewCanvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      if (clickX < rect.width / 2) {
+        currentPreviewSlide = (currentPreviewSlide - 1 + ir.slides.length) % ir.slides.length;
+      } else {
+        currentPreviewSlide = (currentPreviewSlide + 1) % ir.slides.length;
+      }
+      renderPreview();
+    }
+  });
+
+  // Re-render preview on graph changes
+  graph.onNodeAdded = schedulePreview;
+  graph.onNodeRemoved = schedulePreview;
+  graph.onConnectionChange = schedulePreview;
+
+  // Start with default scene
+  graph.start();
+  createDefaultScene();
+
+})();
+</script>
+</body>
+</html>

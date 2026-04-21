@@ -1,0 +1,27 @@
+// polish.ppshader — Apply cinematic effects to a PPTX
+// Usage: pptxshader fx input.pptx --shader polish.ppshader -o output.pptx
+//
+// This configures the FX pipeline. Tweak values and re-run!
+
+@fx
+shader polish {
+    // Reflection — mirror fade below each shape
+    float reflection_opacity()  { return 0.35; }   // 0.0 = invisible, 1.0 = solid
+    float reflection_height()   { return 0.55; }    // how far the reflection extends
+    float reflection_blur()     { return 0.5; }     // blur amount (points)
+    float reflection_gap()      { return 2.0; }     // gap between shape and reflection
+
+    // Glow — soft halo around shapes
+    float glow_radius()     { return 10.0; }    // glow size (points)
+    float glow_opacity()    { return 0.5; }     // glow intensity
+    vec3  glow_color()      { return vec3(0.2, 0.4, 1.0); }  // blue glow
+
+    // Gradient floor — dark fade at bottom
+    float floor_height()    { return 0.12; }    // fraction of slide height
+    float floor_opacity()   { return 0.85; }    // how dark
+    vec3  floor_color()     { return vec3(0.0, 0.0, 0.0); }  // black
+
+    // Shadow
+    float shadow_blur()     { return 6.0; }
+    float shadow_opacity()  { return 0.5; }
+}
